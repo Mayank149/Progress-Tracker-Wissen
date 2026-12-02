@@ -1,0 +1,615 @@
+/* =========================================================
+   EXTERNAL WEB DASHBOARD STYLES
+   frontend/css/external-dashboard.css
+   Modern Corporate SaaS Theme with Wissen Corporate Background
+   ========================================================= */
+
+/* ---------------------------------------------------------
+   0. External Viewport Container & Background Image
+   --------------------------------------------------------- */
+#view-external {
+    position: relative;
+    min-height: calc(100vh - 65px);
+    background-color: #0b172a;
+    background-image: 
+        linear-gradient(135deg, rgba(10, 25, 47, 0.78) 0%, rgba(15, 30, 58, 0.84) 100%),
+        url('../img/wissen-new-image.jpg');
+    background-size: cover;
+    background-position: center center;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+    
+    /* Brand Accent Colors matching Wissen Theme */
+    --primary: #0066cc;
+    --primary-hover: #0052a3;
+    --primary-light: #eff6ff;
+    --primary-border: #93c5fd;
+}
+
+/* Subtle Ambient Glow for Extra Depth */
+#view-external::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 25%, rgba(0, 102, 204, 0.08) 0%, transparent 70%);
+    z-index: 0;
+}
+
+.external-view-section {
+    position: relative;
+    z-index: 1;
+}
+
+/* ---------------------------------------------------------
+   1. Login Page Styling (Independent Auth Flow)
+   --------------------------------------------------------- */
+.auth-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100vh - 65px);
+    padding: 2.5rem 1.5rem;
+    background: transparent;
+}
+
+.auth-card {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 16px;
+    padding: 2.75rem 2.5rem;
+    width: 100%;
+    max-width: 460px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.25);
+    animation: authCardEnter 0.35s ease-out;
+}
+
+@keyframes authCardEnter {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.auth-header {
+    text-align: center;
+    margin-bottom: 2rem;
+}
+
+.auth-icon {
+    font-size: 2.6rem;
+    margin-bottom: 0.5rem;
+    display: inline-block;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+}
+
+.auth-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--neutral-900);
+    letter-spacing: -0.02em;
+}
+
+.auth-subtitle {
+    font-size: 0.86rem;
+    color: var(--neutral-500);
+    margin-top: 0.3rem;
+}
+
+.demo-users-panel {
+    margin-top: 1.75rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--neutral-200);
+}
+
+.demo-users-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--neutral-500);
+    letter-spacing: 0.05em;
+    margin-bottom: 0.85rem;
+    text-align: center;
+}
+
+.demo-user-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.demo-chip-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 13px;
+    border: 1px solid var(--neutral-200);
+    border-radius: 9px;
+    background: rgba(248, 250, 252, 0.85);
+    cursor: pointer;
+    font-family: inherit;
+    transition: all var(--transition-fast);
+    text-align: left;
+}
+
+.demo-chip-btn:hover {
+    border-color: var(--primary);
+    background: #f0f7ff;
+    transform: translateX(2px);
+    box-shadow: 0 2px 6px rgba(0, 102, 204, 0.12);
+}
+
+.demo-chip-name {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--neutral-800);
+}
+
+.demo-chip-role {
+    font-size: 0.7rem;
+    padding: 3px 8px;
+    border-radius: 5px;
+    font-weight: 600;
+}
+
+.demo-chip-role.hr { background: #fee2e2; color: #991b1b; }
+.demo-chip-role.emp { background: #dbeafe; color: #1e40af; }
+
+/* ---------------------------------------------------------
+   2. External Application Layout & Navbar
+   --------------------------------------------------------- */
+.external-navbar {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 2.25rem;
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.12);
+    position: sticky;
+    top: 57px;
+    z-index: 100;
+}
+
+.nav-left {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+}
+
+.nav-app-name {
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: var(--neutral-900);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.nav-app-logo {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    border-radius: 6px;
+    display: block;
+}
+
+.nav-tabs {
+    display: flex;
+    gap: 6px;
+}
+
+.nav-tab-btn {
+    padding: 7px 15px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--neutral-600);
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.nav-tab-btn:hover {
+    background: var(--neutral-100);
+    color: var(--neutral-900);
+}
+
+.nav-tab-btn.active {
+    background: var(--primary-light);
+    color: var(--primary);
+    font-weight: 600;
+}
+
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.user-badge {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.user-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--primary) 0%, #004b99 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 0.88rem;
+    box-shadow: 0 2px 6px rgba(0, 102, 204, 0.25);
+}
+
+.user-details {
+    display: flex;
+    flex-direction: column;
+}
+
+.user-name {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--neutral-900);
+    line-height: 1.2;
+}
+
+.user-role-tag {
+    font-size: 0.72rem;
+    color: var(--neutral-500);
+}
+
+.btn-logout {
+    border: 1px solid var(--neutral-200);
+    background: #ffffff;
+    border-radius: 7px;
+    padding: 7px 14px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--neutral-600);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.btn-logout:hover {
+    border-color: var(--danger-border);
+    color: var(--danger);
+    background: var(--danger-light);
+}
+
+/* ---------------------------------------------------------
+   3. Main Content Container & Metric Cards
+   --------------------------------------------------------- */
+.external-main-content {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 2.25rem 2rem 4rem 2rem;
+}
+
+.external-main-content .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2rem;
+    padding: 1.15rem 1.6rem;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.25);
+}
+
+.external-main-content .page-title {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.external-main-content .page-header p {
+    color: #e2e8f0 !important;
+    font-size: 0.88rem;
+    margin-top: 3px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.page-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.page-actions .btn-outline {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    border-color: rgba(255, 255, 255, 0.7);
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.page-actions .btn-outline:hover {
+    background: #ffffff;
+    border-color: #ffffff;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Metric / Stat Cards Grid */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1.15rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 12px;
+    padding: 1.35rem;
+    box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.18), 0 2px 6px -1px rgba(0, 0, 0, 0.1);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: all var(--transition-fast);
+}
+
+.stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px -4px rgba(0, 0, 0, 0.28);
+    border-color: rgba(255, 255, 255, 0.95);
+}
+
+.stat-card.risk-alert {
+    border-color: #fca5a5;
+    background: rgba(254, 242, 242, 0.96);
+    box-shadow: 0 8px 24px -4px rgba(220, 38, 38, 0.15);
+}
+
+.stat-card.cert-highlight {
+    border-color: #86efac;
+    background: rgba(240, 253, 244, 0.96);
+    box-shadow: 0 8px 24px -4px rgba(22, 163, 74, 0.15);
+}
+
+.stat-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--neutral-500);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--neutral-900);
+    margin-top: 0.35rem;
+}
+
+.stat-meta {
+    font-size: 0.75rem;
+    color: var(--neutral-500);
+    margin-top: 0.35rem;
+}
+
+/* ---------------------------------------------------------
+   4. Data Tables & Status Badges
+   --------------------------------------------------------- */
+.card-container {
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 14px;
+    box-shadow: 0 16px 36px -6px rgba(0, 0, 0, 0.24);
+    overflow: hidden;
+    margin-bottom: 2rem;
+}
+
+.card-header-bar {
+    padding: 1.15rem 1.6rem;
+    border-bottom: 1px solid var(--neutral-200);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(255, 255, 255, 0.9);
+}
+
+.card-header-title {
+    font-size: 1.08rem;
+    font-weight: 600;
+    color: var(--neutral-900);
+}
+
+.filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.search-input {
+    padding: 0.55rem 0.85rem;
+    border: 1px solid var(--neutral-300);
+    border-radius: 7px;
+    font-size: 0.82rem;
+    width: 220px;
+    background: #ffffff;
+    transition: all var(--transition-fast);
+}
+
+.search-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.15);
+    outline: none;
+}
+
+.table-responsive {
+    overflow-x: auto;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+    text-align: left;
+}
+
+.data-table th {
+    background: #f8fafc;
+    padding: 0.95rem 1.25rem;
+    font-weight: 600;
+    color: var(--neutral-700);
+    border-bottom: 1px solid var(--neutral-200);
+    white-space: nowrap;
+}
+
+.data-table td {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--neutral-200);
+    color: var(--neutral-800);
+    vertical-align: middle;
+}
+
+.data-table tbody tr {
+    transition: background-color var(--transition-fast);
+}
+
+.data-table tbody tr:hover {
+    background-color: rgba(241, 245, 249, 0.85);
+}
+
+/* Status Badges */
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.status-pill.not-started { background: #f1f5f9; color: #475569; }
+.status-pill.in-progress { background: #dbeafe; color: #1e40af; }
+.status-pill.completed   { background: #d1fae5; color: #065f46; }
+.status-pill.on-risk     { background: #fee2e2; color: #991b1b; animation: pulseRisk 2s infinite; }
+.status-pill.certified   { background: #e0e7ff; color: #3730a3; }
+
+@keyframes pulseRisk {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.75; }
+}
+
+/* Progress Bar Component */
+.progress-bar-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 120px;
+}
+
+.progress-track {
+    flex: 1;
+    height: 8px;
+    background: var(--neutral-200);
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: var(--primary);
+    border-radius: 9999px;
+    transition: width var(--transition-normal);
+}
+
+.progress-fill.completed { background: var(--success); }
+.progress-text {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--neutral-700);
+    min-width: 34px;
+}
+
+/* ---------------------------------------------------------
+   5. Buttons & Interactive Controls
+   --------------------------------------------------------- */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.58rem 1.15rem;
+    border-radius: 7px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all var(--transition-fast);
+}
+
+.btn-primary {
+    background: var(--primary);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 102, 204, 0.25);
+}
+
+.btn-primary:hover {
+    background: var(--primary-hover);
+    box-shadow: 0 4px 12px rgba(0, 102, 204, 0.35);
+    transform: translateY(-1px);
+}
+
+.btn-outline {
+    background: #ffffff;
+    border-color: var(--neutral-300);
+    color: var(--neutral-700);
+}
+
+.btn-outline:hover {
+    background: var(--neutral-50);
+    border-color: var(--neutral-400);
+}
+
+.btn-success {
+    background: #059669;
+    color: #ffffff;
+}
+
+.btn-success:hover {
+    background: #047857;
+}
+
+.btn-sm {
+    padding: 0.38rem 0.8rem;
+    font-size: 0.78rem;
+}
+
+/* External Modal Elevation */
+#view-external ~ #track-modal-container .modal-card,
+#view-external ~ #admin-modal-container .modal-card,
+#view-external .modal-card {
+    background: rgba(255, 255, 255, 0.98);
+    border-radius: 16px;
+    box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+}
