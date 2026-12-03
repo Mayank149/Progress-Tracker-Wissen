@@ -8,6 +8,11 @@
 
 import ApiService from "../api.js";
 import { store } from "../state.js";
+import {
+    escapeHtml,
+    getHrStatusMeta,
+    renderWarningStepperHtml,
+} from "../warning-ui.js";
 
 export class ExternalEmployeeView {
     static async render(container, user) {
@@ -26,6 +31,9 @@ export class ExternalEmployeeView {
                     </button>
                 </div>
             </div>
+
+            <!-- Active Warning & Risk Notifications Banner Stack -->
+            <div id="emp-notifications-container" class="emp-notifications-stack"></div>
 
             <!-- Stats Overview (Section 4.1) -->
             <div class="stats-grid" id="emp-stats-container">
@@ -93,10 +101,19 @@ export class ExternalEmployeeView {
 
     static async loadData(container, user) {
         try {
-            const [stats, courses] = await Promise.all([
+            const [stats, courses, notifications] = await Promise.all([
                 ApiService.getEmployeeDashboard(user.employee_id),
-                ApiService.getAssignedCourses(user.employee_id)
+                ApiService.getAssignedCourses(user.employee_id),
+                ApiService.getEmployeeNotifications(user.employee_id).catch(() => [])
             ]);
+
+            // Refresh navbar notification bell badge if rendered
+            if (typeof window.__refreshEmployeeNotifBell === "function") {
+                window.__refreshEmployeeNotifBell(notifications);
+            }
+
+            // Render active warning/risk notification banners
+            this.renderWarningBanners(container, user, courses, notifications);
 
             // Update stats
             container.querySelector("#stat-total-assigned").textContent = stats.total_assigned;
@@ -115,6 +132,8 @@ export class ExternalEmployeeView {
             tbody.innerHTML = courses.map(a => {
                 const statusClass = a.course_status.toLowerCase().replace(" ", "-");
                 const isComplete = a.course_status === "Completed";
+                const hrMeta = getHrStatusMeta(a.admin_status);
+                const showHrBadge = hrMeta.isWarning || hrMeta.isRisk;
                 
                 return `
                     <tr>
@@ -125,7 +144,7 @@ export class ExternalEmployeeView {
                         </td>
                         <td>
                             <span class="status-pill ${statusClass}">${a.course_status}</span>
-                            ${a.admin_status === 'On Risk' ? '<span class="status-pill on-risk" style="margin-left: 4px;">⚠️ On Risk</span>' : ''}
+                            ${showHrBadge ? `<span class="status-pill ${hrMeta.cssClass}" style="margin-left: 4px;" title="${hrMeta.label}">${hrMeta.icon}${hrMeta.shortLabel}</span>` : ''}
                         </td>
                         <td>
                             <div class="progress-bar-wrapper">
@@ -161,6 +180,76 @@ export class ExternalEmployeeView {
         } catch (err) {
             store.showToast("Failed to load employee records", "error");
         }
+    }
+
+    static renderWarningBanners(container, user, courses, notifications) {
+        const stackEl = container.querySelector("#emp-notifications-container");
+        if (!stackEl) return;
+
+        const activeAlerts = (notifications || []).filter(n => !n.is_resolved);
+        if (activeAlerts.length === 0) {
+            stackEl.innerHTML = "";
+            return;
+        }
+
+        stackEl.innerHTML = activeAlerts.map(n => {
+            const meta = getHrStatusMeta(n.warning_stage);
+            const stageClass = n.warning_stage.toLowerCase().replace(/\s+/g, "-");
+            const dateText = n.created_at ? new Date(n.created_at).toLocaleString() : "";
+
+            return `
+                <div class="emp-notif-banner stage-${stageClass}" data-notif-id="${n.id}">
+                    <div style="flex: 1;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <span class="status-pill ${meta.cssClass}">${meta.icon}${escapeHtml(meta.label)}</span>
+                            <strong style="font-size: 0.92rem; color: #0f172a;">${escapeHtml(n.title)}</strong>
+                            ${!n.is_read ? `<span style="background:#dc2626;color:#fff;font-size:0.65rem;font-weight:700;padding:1px 6px;border-radius:999px;">NEW</span>` : ""}
+                        </div>
+                        <p style="font-size: 0.83rem; color: #334155; margin-top: 6px; line-height: 1.45;">
+                            ${escapeHtml(n.message)}
+                        </p>
+                        ${renderWarningStepperHtml(n.warning_stage)}
+                        <div style="font-size: 0.72rem; color: #64748b; margin-top: 6px;">
+                            Notified: ${escapeHtml(dateText)}
+                        </div>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;">
+                        ${n.assignment_id ? `
+                            <button class="btn btn-primary btn-sm btn-notif-update" data-assignment-id="${n.assignment_id}" data-notif-id="${n.id}">
+                                Update Progress
+                            </button>
+                        ` : ""}
+                        ${!n.is_read ? `
+                            <button class="btn btn-outline btn-sm btn-notif-mark-read" data-notif-id="${n.id}">
+                                Mark as Read
+                            </button>
+                        ` : ""}
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        stackEl.querySelectorAll(".btn-notif-update").forEach(btn => {
+            btn.addEventListener("click", async () => {
+                const asgnId = parseInt(btn.getAttribute("data-assignment-id"));
+                const notifId = parseInt(btn.getAttribute("data-notif-id"));
+                await ApiService.markNotificationRead(notifId, user.employee_id).catch(() => {});
+                const target = courses.find(c => c.id === asgnId) || courses[0];
+                this.openProgressModal(container, user, courses, target);
+            });
+        });
+
+        stackEl.querySelectorAll(".btn-notif-mark-read").forEach(btn => {
+            btn.addEventListener("click", async () => {
+                const notifId = parseInt(btn.getAttribute("data-notif-id"));
+                try {
+                    await ApiService.markNotificationRead(notifId, user.employee_id);
+                    await this.loadData(container, user);
+                } catch (err) {
+                    store.showToast(err.message, "error");
+                }
+            });
+        });
     }
 
     static attachListeners(container, user) {
@@ -333,7 +422,7 @@ export class ExternalEmployeeView {
             const commentsVal = modalContainer.querySelector("#form-comments").value.trim() || null;
 
             try {
-                await ApiService.submitProgress({
+                const updated = await ApiService.submitProgress({
                     assignment_id: asgnId,
                     course_status: statusVal,
                     progress_percentage: pctVal,
@@ -343,7 +432,12 @@ export class ExternalEmployeeView {
                     comments: commentsVal
                 }, user.employee_id);
 
-                store.showToast("Course progress submitted successfully!", "success");
+                const prevMeta = getHrStatusMeta(current.admin_status);
+                if (prevMeta.isWarning && updated.admin_status === "In Progress") {
+                    store.showToast("Progress submitted and active warning cleared!", "success");
+                } else {
+                    store.showToast("Course progress submitted successfully!", "success");
+                }
                 closeModal();
                 await this.loadData(container, user);
             } catch (err) {

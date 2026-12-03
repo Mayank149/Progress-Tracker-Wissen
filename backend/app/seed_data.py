@@ -2,6 +2,7 @@ from datetime import datetime, date, timedelta, timezone
 from sqlalchemy.orm import Session
 from .database import SessionLocal, engine, Base
 from .models import User, Course, CourseAssignment, ProgressHistory, AuditLog
+from .warning_service import create_warning_notification
 
 def seed_database(db: Session = None):
     """
@@ -135,51 +136,64 @@ def seed_database(db: Session = None):
             latest_comments="Successfully passed the certification exam on first attempt with 89% score."
         )
 
-        # Assignment 3: Elena Rostova - GES-C02 (On Risk: Stalled at 25% with exam in 5 days)
+        # Assignment 3: Elena Rostova - GES-C02 (On Risk: Escalated after 3 warnings)
         asgn3 = CourseAssignment(
             employee_id=users[3].id, # Elena
             course_id=courses[1].id, # GES-C02
             assigned_date=two_weeks_ago,
             start_date=two_weeks_ago,
+            last_updated=now - timedelta(days=4),
             course_status="In Progress",
             progress_percentage=25,
             exam_date=date.today() + timedelta(days=5),
             certification_name=courses[1].certification_name,
             admin_status="On Risk",
+            warning_level=4,
+            warning_started_at=now - timedelta(days=3),
+            last_escalated_at=now,
             latest_comments="Got pulled into urgent client deliverables. Will resume revision this weekend."
         )
 
-        # Assignment 4: Marcus Vance - GES-C02 (Not Started: 0%)
+        # Assignment 4: Marcus Vance - GES-C02 (Warning 1: Day 1)
         asgn4 = CourseAssignment(
             employee_id=users[4].id, # Marcus
             course_id=courses[1].id, # GES-C02
             assigned_date=one_week_ago,
+            last_updated=now - timedelta(days=1),
             course_status="Not Started",
             progress_percentage=0,
-            admin_status="In Progress",
+            admin_status="Warning 1",
+            warning_level=1,
+            warning_started_at=now,
+            last_escalated_at=now,
             latest_comments="Reviewing curriculum prerequisites before beginning."
         )
 
-        # Assignment 5: Alex Morgan - SAA-C03 (In Progress: 40%)
+        # Assignment 5: Alex Morgan - SAA-C03 (Warning 1: Day 1)
         asgn5 = CourseAssignment(
             employee_id=users[1].id, # Alex
             course_id=courses[2].id, # SAA-C03
             assigned_date=two_weeks_ago,
             start_date=two_weeks_ago,
+            last_updated=now - timedelta(days=1),
             course_status="In Progress",
             progress_percentage=40,
             exam_date=date.today() + timedelta(days=25),
             certification_name=courses[2].certification_name,
-            admin_status="In Progress",
+            admin_status="Warning 1",
+            warning_level=1,
+            warning_started_at=now,
+            last_escalated_at=now,
             latest_comments="Completed Cloud Architecture and IAM modules."
         )
 
-        # Assignment 6: David Chen - GES-C02 (In Progress: 50%)
+        # Assignment 6: David Chen - GES-C02 (In Progress: 50%, updated today)
         asgn6 = CourseAssignment(
             employee_id=users[2].id, # David
             course_id=courses[1].id, # GES-C02
             assigned_date=two_weeks_ago,
             start_date=two_weeks_ago,
+            last_updated=now,
             course_status="In Progress",
             progress_percentage=50,
             exam_date=date.today() + timedelta(days=18),
@@ -188,30 +202,38 @@ def seed_database(db: Session = None):
             latest_comments="Studying Bedrock and SageMaker JumpStart fundamentals."
         )
 
-        # Assignment 7: Elena Rostova - SAA-C03 (Not Started: 0%)
+        # Assignment 7: Elena Rostova - SAA-C03 (Warning 3: Day 3)
         asgn7 = CourseAssignment(
             employee_id=users[3].id, # Elena
             course_id=courses[2].id, # SAA-C03
             assigned_date=one_week_ago,
+            last_updated=now - timedelta(days=3),
             course_status="Not Started",
             progress_percentage=0,
             exam_date=date.today() + timedelta(days=40),
             certification_name=courses[2].certification_name,
-            admin_status="In Progress",
+            admin_status="Warning 3",
+            warning_level=3,
+            warning_started_at=now - timedelta(days=2),
+            last_escalated_at=now,
             latest_comments="Registered for voucher; commencing modules next week."
         )
 
-        # Assignment 8: Marcus Vance - COF-C03 (In Progress: 30%)
+        # Assignment 8: Marcus Vance - COF-C03 (Warning 2: Day 2)
         asgn8 = CourseAssignment(
             employee_id=users[4].id, # Marcus
             course_id=courses[0].id, # COF-C03
             assigned_date=two_weeks_ago,
             start_date=two_weeks_ago,
+            last_updated=now - timedelta(days=2),
             course_status="In Progress",
             progress_percentage=30,
             exam_date=date.today() + timedelta(days=30),
             certification_name=courses[0].certification_name,
-            admin_status="In Progress",
+            admin_status="Warning 2",
+            warning_level=2,
+            warning_started_at=now - timedelta(days=1),
+            last_escalated_at=now,
             latest_comments="Reviewing data warehousing concepts and SQL syntax."
         )
 
@@ -286,12 +308,27 @@ def seed_database(db: Session = None):
             administrator_id="HR001",
             administrator_name="Sarah Jenkins",
             field_name="admin_status",
-            original_value="In Progress",
+            original_value="Warning 3",
             updated_value="On Risk",
-            reason="Progress remained flat at 25% for two weeks with exam scheduled in under a week. Followed up with employee.",
+            reason="Progress remained flat at 25% after 3 daily warnings with exam scheduled in under a week. Followed up with employee.",
             timestamp=now - timedelta(hours=5)
         )
         db.add(audit_sample)
+
+        # ---------------------------------------------------------
+        # 6. Employee Notifications for Warning 1, 2, 3 & On Risk
+        # ---------------------------------------------------------
+        db.flush()
+        for asgn_obj, stage in [
+            (asgn3, "On Risk"),
+            (asgn4, "Warning 1"),
+            (asgn5, "Warning 1"),
+            (asgn7, "Warning 3"),
+            (asgn8, "Warning 2"),
+        ]:
+            # Ensure course relationship is populated for notification message formatting
+            _ = asgn_obj.course
+            create_warning_notification(db, asgn_obj, stage, now=now)
 
         db.commit()
         print("Database successfully seeded with realistic sample records!")

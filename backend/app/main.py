@@ -1,17 +1,18 @@
 from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import List, Optional
-from fastapi import FastAPI, Depends, HTTPException, Query, status
+from fastapi import FastAPI, Depends, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .database import Base, engine, get_db, SessionLocal
+from .database import Base, SessionLocal, engine, ensure_schema_migrations, get_db
 from .models import User
 from .schemas import UserRead
 from .seed_data import seed_database
+from .warning_service import evaluate_and_escalate_warnings
 from .routers import employee, admin
 
 # Locate frontend directory
@@ -23,10 +24,10 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 # ---------------------------------------------------------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: ensure tables exist and seed initial sample data
+    # Startup: ensure tables & new columns exist, seed initial sample data, ensure MD001, evaluate daily warnings
     Base.metadata.create_all(bind=engine)
+    ensure_schema_migrations()
     seed_database()
-    # Ensure MD001 persona exists even on pre-seeded databases
     db = SessionLocal()
     try:
         if not db.query(User).filter(User.employee_id == "MD001").first():
@@ -38,6 +39,7 @@ async def lifespan(app: FastAPI):
                 department="Executive Leadership"
             ))
             db.commit()
+        evaluate_and_escalate_warnings(db)
     finally:
         db.close()
     yield
@@ -64,6 +66,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def disable_static_asset_cache(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.endswith((".html", ".js", ".css")):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
 
 
 # ---------------------------------------------------------

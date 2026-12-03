@@ -68,6 +68,20 @@ class AuditLogRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class NotificationRead(BaseModel):
+    id: int
+    user_id: int
+    assignment_id: Optional[int] = None
+    warning_stage: str
+    title: str
+    message: str
+    is_read: bool
+    is_resolved: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 # ---------------------------------------------------------
 # Course Assignment Schemas
 # ---------------------------------------------------------
@@ -122,7 +136,7 @@ class AdminAssignmentUpdate(BaseModel):
     """
     course_status: Optional[str] = None # "Not Started", "In Progress", "Completed"
     progress_percentage: Optional[int] = Field(None, ge=0, le=100)
-    admin_status: Optional[str] = None   # "In Progress", "On Risk", "Certified"
+    admin_status: Optional[str] = None   # "In Progress", "Warning 1", "Warning 2", "Warning 3", "On Risk", "Certified"
     exam_date: Optional[date] = None
     certified_date: Optional[date] = None
     certification_name: Optional[str] = None
@@ -132,6 +146,13 @@ class AdminAssignmentUpdate(BaseModel):
     administrator_id: str = Field(..., description="Employee ID of the admin making changes")
     administrator_name: str = Field(..., description="Name of the admin")
     reason: str = Field(..., min_length=3, description="Reason for the administrative change")
+
+
+class AdminEscalateRequest(BaseModel):
+    """Admin manually issues the next warning stage or advances to On Risk."""
+    administrator_id: str = Field(..., description="Employee ID of the admin")
+    administrator_name: str = Field(..., description="Name of the admin")
+    reason: Optional[str] = Field(default="Issued warning reminder to update course progress.", min_length=3)
 
 
 class CourseAssignmentRead(BaseModel):
@@ -147,6 +168,9 @@ class CourseAssignmentRead(BaseModel):
     certified_date: Optional[date] = None
     certification_name: Optional[str] = None
     admin_status: str
+    warning_level: int = 0
+    warning_started_at: Optional[datetime] = None
+    last_escalated_at: Optional[datetime] = None
     latest_comments: Optional[str] = None
     
     employee: Optional[UserRead] = None
@@ -169,6 +193,7 @@ class EmployeeDashboardStats(BaseModel):
     in_progress: int
     not_started: int
     certified: int
+    active_warnings: int = 0
 
 
 class AdminDashboardStats(BaseModel):
@@ -177,6 +202,10 @@ class AdminDashboardStats(BaseModel):
     not_started: int
     in_progress: int
     completed: int
+    warning_1: int = 0
+    warning_2: int = 0
+    warning_3: int = 0
+    total_warnings: int = 0
     on_risk: int
     certified: int
     upcoming_exams_count: int

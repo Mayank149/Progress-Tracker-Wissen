@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, DateTime, Date, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, Column, Integer, String, Text, DateTime, Date, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from .database import Base
 
@@ -20,6 +20,7 @@ class User(Base):
 
     # Relationships
     assignments = relationship("CourseAssignment", back_populates="employee", cascade="all, delete-orphan")
+    notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan", order_by="Notification.created_at.desc()")
 
 
 class Course(Base):
@@ -68,9 +69,12 @@ class CourseAssignment(Base):
     certified_date = Column(Date, nullable=True) # Date achieved
     certification_name = Column(String(200), nullable=True)
 
-    # Overall Administrative Status (Rules: In Progress, On Risk, Certified)
+    # Overall Administrative Status (Rules: In Progress, Warning 1, Warning 2, Warning 3, On Risk, Certified)
     # Stored separately so employee updates don't inadvertently overwrite HR risk assessments
-    admin_status = Column(String(50), default="In Progress", nullable=False) # "In Progress", "On Risk", "Certified"
+    admin_status = Column(String(50), default="In Progress", nullable=False) # "In Progress", "Warning 1", "Warning 2", "Warning 3", "On Risk", "Certified"
+    warning_level = Column(Integer, default=0, nullable=False) # 0=None, 1=Warning 1, 2=Warning 2, 3=Warning 3, 4=On Risk
+    warning_started_at = Column(DateTime, nullable=True) # Day 1 timestamp when warning sequence started
+    last_escalated_at = Column(DateTime, nullable=True) # Timestamp of most recent warning/risk escalation
     
     # Comments & Notes
     latest_comments = Column(Text, nullable=True)
@@ -80,6 +84,7 @@ class CourseAssignment(Base):
     course = relationship("Course", back_populates="assignments")
     progress_history = relationship("ProgressHistory", back_populates="assignment", cascade="all, delete-orphan", order_by="ProgressHistory.timestamp.desc()")
     audit_logs = relationship("AuditLog", back_populates="assignment", cascade="all, delete-orphan", order_by="AuditLog.timestamp.desc()")
+    notifications = relationship("Notification", back_populates="assignment", cascade="all, delete-orphan", order_by="Notification.created_at.desc()")
 
 
 class ProgressHistory(Base):
@@ -122,3 +127,26 @@ class AuditLog(Base):
 
     # Relationship
     assignment = relationship("CourseAssignment", back_populates="audit_logs")
+
+
+class Notification(Base):
+    """
+    Employee warning & escalation notifications.
+    Notifies employees to update their progress across Warning 1, Warning 2,
+    Warning 3, and final On Risk stages.
+    """
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    assignment_id = Column(Integer, ForeignKey("course_assignments.id"), nullable=True)
+    warning_stage = Column(String(50), nullable=False) # "Warning 1", "Warning 2", "Warning 3", "On Risk", "Info"
+    title = Column(String(200), nullable=False)
+    message = Column(Text, nullable=False)
+    is_read = Column(Boolean, default=False, nullable=False)
+    is_resolved = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    # Relationships
+    user = relationship("User", back_populates="notifications")
+    assignment = relationship("CourseAssignment", back_populates="notifications")
