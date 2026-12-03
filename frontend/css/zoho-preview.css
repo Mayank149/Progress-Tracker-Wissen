@@ -1730,3 +1730,151 @@
         margin-top: 0;
     }
 }
+
+.zoho-hr-summary {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #16a34a;
+    border-radius: 8px;
+    padding: 18px;
+    margin-bottom: 18px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.zoho-hr-summary-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.zoho-hr-summary-title {
+    min-width: 0;
+}
+
+.zoho-hr-export {
+    flex: 0 0 auto;
+    background: #ffffff;
+    border: 1px solid #0077cc;
+    color: #0077cc;
+    padding: 7px 14px;
+    border-radius: 5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.zoho-hr-export:hover {
+    background: #f0f8ff;
+}
+
+.zoho-hr-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.zoho-hr-kpi-card {
+    --kpi-color: #2563eb;
+    --kpi-tint: #eff6ff;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    min-height: 96px;
+    padding: 16px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.zoho-hr-kpi-card.total-enrolled {
+    --kpi-color: #2563eb;
+    --kpi-tint: #eff6ff;
+}
+
+.zoho-hr-kpi-card.unique-employees {
+    --kpi-color: #7c3aed;
+    --kpi-tint: #f5f3ff;
+}
+
+.zoho-hr-kpi-card.on-risk {
+    --kpi-color: #ea580c;
+    --kpi-tint: #fff7ed;
+}
+
+.zoho-hr-kpi-card.certified {
+    --kpi-color: #16a34a;
+    --kpi-tint: #f0fdf4;
+}
+
+.zoho-hr-kpi-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    color: var(--kpi-color);
+    background: var(--kpi-tint);
+    border-radius: 10px;
+}
+
+.zoho-hr-kpi-icon svg {
+    width: 23px;
+    height: 23px;
+}
+
+.zoho-hr-kpi-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.zoho-hr-kpi-label {
+    color: #64748b;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.zoho-hr-kpi-value {
+    color: #0f172a;
+    font-size: 1.7rem;
+    font-weight: 750;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1000px) {
+    .zoho-hr-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .zoho-hr-summary {
+        padding: 14px;
+    }
+
+    .zoho-hr-summary-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .zoho-hr-export {
+        align-self: flex-end;
+    }
+
+    .zoho-hr-kpi-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .zoho-hr-kpi-card {
+        min-height: 82px;
+        padding: 13px;
+    }
+}

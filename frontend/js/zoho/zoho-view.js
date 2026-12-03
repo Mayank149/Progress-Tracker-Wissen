@@ -1052,22 +1052,70 @@ export class ZohoPreview {
             viewport.innerHTML = `
                 <div style="padding: 24px; max-width: 1380px; margin: 0 auto; width: 100%;">
                     <!-- Admin Header Card -->
-                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #16a34a; border-radius: 6px; padding: 14px 18px; margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-                        <div>
+                    <div class="zoho-hr-summary">
+                        <div class="zoho-hr-summary-header">
+                            <div class="zoho-hr-summary-title">
                             <div style="display: flex; align-items: center; gap: 8px;">
                                 <strong style="color: #166534; font-size: 0.95rem;">HR Centralized View (Zoho People Grid)</strong>
                                 <span style="background: #dcfce7; color: #15803d; font-size: 0.70rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;">EXCLUSIVE HR ACCESS</span>
                             </div>
-                            <div style="font-size: 0.8rem; color: #475569; margin-top: 2px;" id="zoho-header-stats-text">
-                                Total enrolled: <strong>${stats.total_assignments}</strong> assignments &bull; 
-                                Unique employees: <strong>${uniqueEmployees.length}</strong> (No duplicates) &bull; 
-                                <strong>${stats.on_risk}</strong> On-Risk alerts &bull; 
-                                <strong>${stats.certified}</strong> Certified
+                            </div>
+                            <button id="zoho-btn-excel" class="btn btn-outline btn-sm zoho-hr-export">
+                                Download Spreadsheet (.xlsx)
+                            </button>
+                        </div>
+                        <div class="zoho-hr-kpi-grid" id="zoho-header-stats-text" aria-label="HR enrollment summary">
+                            <div class="zoho-hr-kpi-card total-enrolled">
+                                <span class="zoho-hr-kpi-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"></path>
+                                        <path d="M8 7h8M8 11h8"></path>
+                                    </svg>
+                                </span>
+                                <span class="zoho-hr-kpi-copy">
+                                    <span class="zoho-hr-kpi-label">Total Enrolled</span>
+                                    <strong class="zoho-hr-kpi-value" id="zoho-kpi-total-enrolled">${stats.total_assignments}</strong>
+                                </span>
+                            </div>
+                            <div class="zoho-hr-kpi-card unique-employees">
+                                <span class="zoho-hr-kpi-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                        <circle cx="10" cy="7" r="4"></circle>
+                                        <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path>
+                                    </svg>
+                                </span>
+                                <span class="zoho-hr-kpi-copy">
+                                    <span class="zoho-hr-kpi-label">Unique Employees</span>
+                                    <strong class="zoho-hr-kpi-value" id="zoho-kpi-unique-employees">${uniqueEmployees.length}</strong>
+                                </span>
+                            </div>
+                            <div class="zoho-hr-kpi-card on-risk">
+                                <span class="zoho-hr-kpi-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="m10.3 3.9-8 13.8A2 2 0 0 0 4 20.7h16a2 2 0 0 0 1.7-3l-8-13.8a2 2 0 0 0-3.4 0Z"></path>
+                                        <path d="M12 9v4m0 4h.01"></path>
+                                    </svg>
+                                </span>
+                                <span class="zoho-hr-kpi-copy">
+                                    <span class="zoho-hr-kpi-label">On-Risk Alerts</span>
+                                    <strong class="zoho-hr-kpi-value" id="zoho-kpi-on-risk">${stats.on_risk}</strong>
+                                </span>
+                            </div>
+                            <div class="zoho-hr-kpi-card certified">
+                                <span class="zoho-hr-kpi-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <circle cx="12" cy="8" r="6"></circle>
+                                        <path d="m8.2 13.5-.7 8.5 4.5-2.7 4.5 2.7-.7-8.5M9.5 8l1.7 1.7L14.8 6"></path>
+                                    </svg>
+                                </span>
+                                <span class="zoho-hr-kpi-copy">
+                                    <span class="zoho-hr-kpi-label">Certified</span>
+                                    <strong class="zoho-hr-kpi-value" id="zoho-kpi-certified">${stats.certified}</strong>
+                                </span>
                             </div>
                         </div>
-                        <button id="zoho-btn-excel" class="btn btn-outline btn-sm" style="background: #ffffff; border: 1px solid #0077cc; color: #0077cc; padding: 6px 14px; border-radius: 4px; font-weight: 600; cursor: pointer;">
-                            Download Spreadsheet (.xlsx)
-                        </button>
                     </div>
 
                     <!-- Main Panel with Tabs for Course Enrollments and Audit History -->
@@ -1803,14 +1851,15 @@ export class ZohoPreview {
 
                         // Refresh header stats count
                         const updatedStats = await ApiService.getAdminDashboard();
-                        const statsEl = viewport.querySelector("#zoho-header-stats-text");
-                        if (statsEl) {
-                            statsEl.innerHTML = `
-                                Total enrolled: <strong>${updatedStats.total_assignments}</strong> assignments &bull; 
-                                Unique employees: <strong>${uniqueEmployees.length}</strong> (No duplicates) &bull; 
-                                <strong>${updatedStats.on_risk}</strong> On-Risk alerts &bull; 
-                                <strong>${updatedStats.certified}</strong> Certified
-                            `;
+                        const statsValues = {
+                            "#zoho-kpi-total-enrolled": updatedStats.total_assignments,
+                            "#zoho-kpi-unique-employees": uniqueEmployees.length,
+                            "#zoho-kpi-on-risk": updatedStats.on_risk,
+                            "#zoho-kpi-certified": updatedStats.certified
+                        };
+                        for (const [selector, value] of Object.entries(statsValues)) {
+                            const statEl = viewport.querySelector(selector);
+                            if (statEl) statEl.textContent = value;
                         }
 
                         store.showToast("Assignment record updated and logged to audit trail!", "success");
