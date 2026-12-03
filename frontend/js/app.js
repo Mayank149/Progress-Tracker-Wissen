@@ -13,6 +13,7 @@ import { ExternalEmployeeView } from "./external/employee-view.js";
 import { ExternalAdminView } from "./external/admin-view.js";
 import { ExternalMdView } from "./external/md-view.js";
 import { ZohoPreview } from "./zoho/zoho-view.js";
+import { escapeHtml, getHrStatusMeta } from "./warning-ui.js";
 
 class App {
     static lastView = null;
@@ -159,6 +160,23 @@ class App {
             </div>
 
             <div class="nav-right">
+                ${user.role === 'employee' ? `
+                    <div class="nav-notif-wrap" id="ext-notif-wrap">
+                        <button type="button" id="ext-notif-bell-btn" class="nav-notif-btn" title="Warning & Progress Notifications">
+                            <span>🔔</span>
+                            <span id="ext-notif-badge" class="nav-notif-badge hidden">0</span>
+                        </button>
+                        <div id="ext-notif-dropdown" class="nav-notif-dropdown hidden">
+                            <div class="nav-notif-header">
+                                <span>Notifications</span>
+                                <button type="button" id="ext-notif-mark-all" class="btn btn-outline btn-sm" style="padding:2px 8px;font-size:0.72rem;">Mark all read</button>
+                            </div>
+                            <div id="ext-notif-list">
+                                <div style="padding:1rem;text-align:center;color:#64748b;font-size:0.8rem;">Loading...</div>
+                            </div>
+                        </div>
+                    </div>
+                ` : ''}
                 <div class="user-badge">
                     <div class="user-avatar">${user.name.charAt(0)}</div>
                     <div class="user-details">
@@ -174,9 +192,16 @@ class App {
         `;
 
         navEl.querySelector("#btn-logout").addEventListener("click", () => {
+            window.__refreshEmployeeNotifBell = null;
             store.setState({ currentUser: null });
             store.showToast("Signed out successfully.", "info");
         });
+
+        if (user.role === "employee") {
+            this.setupExternalNotificationBell(navEl, user);
+        } else {
+            window.__refreshEmployeeNotifBell = null;
+        }
 
         // Content
         if (user.role === "hr_admin") {
@@ -186,6 +211,74 @@ class App {
         } else {
             ExternalEmployeeView.render(contentEl, user);
         }
+    }
+
+    static setupExternalNotificationBell(navEl, user) {
+        const bellBtn = navEl.querySelector("#ext-notif-bell-btn");
+        const dropdown = navEl.querySelector("#ext-notif-dropdown");
+        const badge = navEl.querySelector("#ext-notif-badge");
+        const listEl = navEl.querySelector("#ext-notif-list");
+        const markAllBtn = navEl.querySelector("#ext-notif-mark-all");
+
+        const renderNotifs = (notifications) => {
+            const list = notifications || [];
+            const unread = list.filter(n => !n.is_read && !n.is_resolved).length;
+            if (unread > 0) {
+                badge.textContent = unread;
+                badge.classList.remove("hidden");
+            } else {
+                badge.classList.add("hidden");
+            }
+
+            if (list.length === 0) {
+                listEl.innerHTML = `<div style="padding:1.25rem;text-align:center;color:#64748b;font-size:0.8rem;">No notifications. You're all caught up!</div>`;
+                return;
+            }
+
+            listEl.innerHTML = list.map(n => {
+                const meta = getHrStatusMeta(n.warning_stage);
+                const statusTag = n.is_resolved ? `<span style="color:#059669;font-size:0.68rem;font-weight:700;">Resolved</span>` : "";
+                return `
+                    <div class="nav-notif-item ${!n.is_read ? 'unread' : ''} ${n.is_resolved ? 'resolved' : ''}">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                            <span class="status-pill ${meta.cssClass}">${meta.icon}${escapeHtml(n.warning_stage)}</span>
+                            ${statusTag}
+                        </div>
+                        <div style="font-weight:600;color:#0f172a;">${escapeHtml(n.title)}</div>
+                        <div style="color:#475569;margin-top:3px;line-height:1.4;">${escapeHtml(n.message)}</div>
+                        <div style="font-size:0.7rem;color:#94a3b8;margin-top:4px;">${new Date(n.created_at).toLocaleString()}</div>
+                    </div>
+                `;
+            }).join("");
+        };
+
+        window.__refreshEmployeeNotifBell = renderNotifs;
+
+        bellBtn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            dropdown.classList.toggle("hidden");
+            if (!dropdown.classList.contains("hidden")) {
+                const notifications = await ApiService.getEmployeeNotifications(user.employee_id).catch(() => []);
+                renderNotifs(notifications);
+            }
+        });
+
+        markAllBtn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            await ApiService.markAllNotificationsRead(user.employee_id).catch(() => {});
+            const notifications = await ApiService.getEmployeeNotifications(user.employee_id).catch(() => []);
+            renderNotifs(notifications);
+            const contentEl = document.getElementById("external-content");
+            if (contentEl) {
+                ExternalEmployeeView.loadData(contentEl, user);
+            }
+        });
+
+        document.addEventListener("click", (e) => {
+            if (!navEl.contains(e.target)) {
+                dropdown.classList.add("hidden");
+            }
+        });
     }
 }
 

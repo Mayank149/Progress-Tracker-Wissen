@@ -10,12 +10,20 @@ from ..models import User, Course, CourseAssignment, ProgressHistory, AuditLog
 from ..schemas import (
     AdminAssignmentUpdate,
     AdminDashboardStats,
+    AdminEscalateRequest,
     AuditLogRead,
     CourseAssignmentCreate,
     CourseAssignmentRead,
     CourseCreate,
     CourseRead,
     UserRead,
+)
+from ..warning_service import (
+    WARNING_STAGES,
+    apply_admin_status_change,
+    escalate_assignment_next_stage,
+    evaluate_and_escalate_warnings,
+    validate_admin_status_transition,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["Admin Portal"])
@@ -31,15 +39,22 @@ def get_admin_dashboard(db: Session = Depends(get_db)):
     Provides organization-wide statistics:
     - Total employees and total assignments
     - Breakdown by status: Not Started, In Progress, Completed
-    - At-risk count and certified count
+    - Warning 1, Warning 2, Warning 3, On Risk, and Certified counts
     - Upcoming examination count (scheduled within next 30 days)
     """
+    evaluate_and_escalate_warnings(db)
+
     total_employees = db.query(User).filter(User.role == "employee").count()
     total_assignments = db.query(CourseAssignment).count()
 
     not_started = db.query(CourseAssignment).filter(CourseAssignment.course_status == "Not Started").count()
     in_progress = db.query(CourseAssignment).filter(CourseAssignment.course_status == "In Progress").count()
     completed = db.query(CourseAssignment).filter(CourseAssignment.course_status == "Completed").count()
+
+    warning_1 = db.query(CourseAssignment).filter(CourseAssignment.admin_status == "Warning 1").count()
+    warning_2 = db.query(CourseAssignment).filter(CourseAssignment.admin_status == "Warning 2").count()
+    warning_3 = db.query(CourseAssignment).filter(CourseAssignment.admin_status == "Warning 3").count()
+    total_warnings = warning_1 + warning_2 + warning_3
 
     on_risk = db.query(CourseAssignment).filter(CourseAssignment.admin_status == "On Risk").count()
     certified = db.query(CourseAssignment).filter(CourseAssignment.admin_status == "Certified").count()
@@ -55,6 +70,10 @@ def get_admin_dashboard(db: Session = Depends(get_db)):
         not_started=not_started,
         in_progress=in_progress,
         completed=completed,
+        warning_1=warning_1,
+        warning_2=warning_2,
+        warning_3=warning_3,
+        total_warnings=total_warnings,
         on_risk=on_risk,
         certified=certified,
         upcoming_exams_count=upcoming_exams
@@ -138,14 +157,24 @@ def assign_course_to_employee(
             detail=f"Employee '{employee.name}' is already assigned to course '{course.course_code}'."
         )
 
-    # 3. Create assignment
+    # 3. Validate initial admin status (prevent starting directly at On Risk)
+    initial_admin_status = assignment_in.admin_status or "In Progress"
+    try:
+        validate_admin_status_transition("In Progress", initial_admin_status)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    # 4. Create assignment
     new_assignment = CourseAssignment(
         employee_id=assignment_in.employee_id,
         course_id=assignment_in.course_id,
         start_date=assignment_in.start_date,
         exam_date=assignment_in.exam_date,
         certification_name=course.certification_name,
-        admin_status=assignment_in.admin_status or "In Progress",
+        admin_status=initial_admin_status,
+        warning_level=1 if initial_admin_status == "Warning 1" else 0,
+        warning_started_at=datetime.now(timezone.utc) if initial_admin_status == "Warning 1" else None,
+        last_escalated_at=datetime.now(timezone.utc) if initial_admin_status == "Warning 1" else None,
         course_status="Not Started",
         progress_percentage=0
     )
@@ -161,14 +190,16 @@ def assign_course_to_employee(
 @router.get("/assignments", response_model=List[CourseAssignmentRead])
 def list_assignments(
     course_status: Optional[str] = Query(None, description="Filter by: Not Started, In Progress, Completed"),
-    admin_status: Optional[str] = Query(None, description="Filter by: In Progress, On Risk, Certified"),
+    admin_status: Optional[str] = Query(None, description="Filter by: In Progress, Warning 1, Warning 2, Warning 3, Warnings, On Risk, Certified"),
     search: Optional[str] = Query(None, description="Filter by employee name, ID, or course code"),
     db: Session = Depends(get_db)
 ):
     """
     Section 5.5: Employee Progress Monitoring
-    Allows filtering by status, at-risk condition, and employee/course search.
+    Allows filtering by status, warning/risk condition, and employee/course search.
     """
+    evaluate_and_escalate_warnings(db)
+
     query = db.query(CourseAssignment).options(
         joinedload(CourseAssignment.employee),
         joinedload(CourseAssignment.course),
@@ -179,7 +210,10 @@ def list_assignments(
     if course_status:
         query = query.filter(CourseAssignment.course_status == course_status)
     if admin_status:
-        query = query.filter(CourseAssignment.admin_status == admin_status)
+        if admin_status == "Warnings":
+            query = query.filter(CourseAssignment.admin_status.in_(WARNING_STAGES))
+        else:
+            query = query.filter(CourseAssignment.admin_status == admin_status)
     if search:
         s = f"%{search.strip()}%"
         query = query.join(CourseAssignment.employee).join(CourseAssignment.course).filter(
@@ -201,10 +235,15 @@ def modify_assignment(
     """
     Section 5.4: Administrative Progress Modification
     - Corrects incorrectly entered progress percentages, statuses, or dates.
+    - Enforces sequential warning progression (In Progress -> Warning 1 -> Warning 2 -> Warning 3 -> On Risk).
+    - Automatically notifies the employee when Warning 1, 2, 3, or On Risk is set.
     - Automatically records changes in the Audit Log with old value, new value,
       admin identity, timestamp, and explanation reason.
     """
-    assignment = db.query(CourseAssignment).filter(CourseAssignment.id == assignment_id).first()
+    assignment = db.query(CourseAssignment).options(
+        joinedload(CourseAssignment.course),
+        joinedload(CourseAssignment.employee),
+    ).filter(CourseAssignment.id == assignment_id).first()
     if not assignment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
 
@@ -221,10 +260,20 @@ def modify_assignment(
         changes.append(("progress_percentage", str(assignment.progress_percentage), str(update_in.progress_percentage)))
         assignment.progress_percentage = update_in.progress_percentage
 
-    # Check and audit admin_status
+    # Check, validate, and audit admin_status (with Warning 1/2/3 -> On Risk progression & notification)
     if update_in.admin_status is not None and update_in.admin_status != assignment.admin_status:
-        changes.append(("admin_status", str(assignment.admin_status), str(update_in.admin_status)))
-        assignment.admin_status = update_in.admin_status
+        try:
+            apply_admin_status_change(
+                db=db,
+                assignment=assignment,
+                new_status=update_in.admin_status,
+                admin_id=update_in.administrator_id,
+                admin_name=update_in.administrator_name,
+                reason=update_in.reason,
+                now=now,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
     # Check and audit exam_date
     if update_in.exam_date is not None and update_in.exam_date != assignment.exam_date:
@@ -242,9 +291,10 @@ def modify_assignment(
     if update_in.comments is not None:
         assignment.latest_comments = update_in.comments
 
-    assignment.last_updated = now
+    if update_in.course_status is not None or update_in.progress_percentage is not None:
+        assignment.last_updated = now
 
-    # Record all audited changes into AuditLog table
+    # Record non-admin_status audited changes into AuditLog table
     for field, old_val, new_val in changes:
         audit_entry = AuditLog(
             assignment_id=assignment.id,
@@ -261,6 +311,47 @@ def modify_assignment(
     db.commit()
     db.refresh(assignment)
     return assignment
+
+
+@router.post("/assignment/{assignment_id}/escalate", response_model=CourseAssignmentRead)
+def escalate_assignment(
+    assignment_id: int,
+    req: AdminEscalateRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Advances an assignment one warning stage at a time:
+    In Progress -> Warning 1 -> Warning 2 -> Warning 3 -> On Risk
+    and creates a persistent notification for the employee.
+    """
+    assignment = db.query(CourseAssignment).options(
+        joinedload(CourseAssignment.course),
+        joinedload(CourseAssignment.employee),
+    ).filter(CourseAssignment.id == assignment_id).first()
+    if not assignment:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found.")
+
+    try:
+        escalate_assignment_next_stage(
+            db=db,
+            assignment=assignment,
+            admin_id=req.administrator_id,
+            admin_name=req.administrator_name,
+            reason=req.reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    db.commit()
+    db.refresh(assignment)
+    return assignment
+
+
+@router.post("/check-warnings")
+def trigger_daily_warning_check(db: Session = Depends(get_db)):
+    """Runs the daily warning escalation check immediately and returns transitions applied."""
+    transitions = evaluate_and_escalate_warnings(db)
+    return {"transitions_applied": transitions}
 
 
 @router.get("/audit-logs", response_model=List[AuditLogRead])
@@ -283,7 +374,7 @@ def export_to_excel(db: Session = Depends(get_db)):
     - Course Name
     - Name of the Certification
     - Start Date
-    - Status (Administrative Status: In Progress, On Risk, Certified)
+    - Status (Administrative Status: In Progress, Warning 1, Warning 2, Warning 3, On Risk, Certified)
     - Course Status (Not Started, In Progress, Completed)
     - Progress %
     - Exam Date

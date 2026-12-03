@@ -81,6 +81,28 @@ class ApiService {
         return await res.json();
     }
 
+    static async getEmployeeNotifications(employeeId = "EMP101") {
+        const res = await fetch(`${API_BASE}/employee/notifications?employee_id=${encodeURIComponent(employeeId)}`);
+        if (!res.ok) throw new Error("Failed to fetch employee notifications");
+        return await res.json();
+    }
+
+    static async markNotificationRead(notificationId, employeeId = "EMP101") {
+        const res = await fetch(`${API_BASE}/employee/notifications/${notificationId}/read?employee_id=${encodeURIComponent(employeeId)}`, {
+            method: "POST"
+        });
+        if (!res.ok) throw new Error("Failed to mark notification as read");
+        return await res.json();
+    }
+
+    static async markAllNotificationsRead(employeeId = "EMP101") {
+        const res = await fetch(`${API_BASE}/employee/notifications/read-all?employee_id=${encodeURIComponent(employeeId)}`, {
+            method: "POST"
+        });
+        if (!res.ok) throw new Error("Failed to mark notifications as read");
+        return await res.json();
+    }
+
     /**
      * ---------------------------------------------------------
      * Admin Portal Endpoints
@@ -141,6 +163,27 @@ class ApiService {
             const errData = await res.json();
             throw new Error(errData.detail || "Failed to modify assignment");
         }
+        return await res.json();
+    }
+
+    static async escalateAssignment(assignmentId, payload) {
+        const res = await fetch(`${API_BASE}/admin/assignment/${assignmentId}/escalate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+            const errData = await res.json();
+            throw new Error(errData.detail || "Failed to issue warning");
+        }
+        return await res.json();
+    }
+
+    static async checkDailyWarnings() {
+        const res = await fetch(`${API_BASE}/admin/check-warnings`, {
+            method: "POST"
+        });
+        if (!res.ok) throw new Error("Failed to evaluate daily warnings");
         return await res.json();
     }
 

@@ -17,6 +17,11 @@ import {
     groupAndEnrichAuditLogs,
     filterAndSortAuditGroups
 } from "../analytics-helpers.js";
+import {
+    getHrStatusMeta,
+    renderAdminStatusOptions,
+    renderWarningStepperHtml,
+} from "../warning-ui.js";
 
 export class ZohoPreview {
     static timerInterval = null;
@@ -92,14 +97,25 @@ export class ZohoPreview {
                             </svg>
                         </button>
 
-                        <!-- Notification Bell with Dot -->
-                        <button class="zoho-top-icon-btn" title="Notifications" style="position: relative;">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-                            </svg>
-                            <span style="position: absolute; top: 4px; right: 5px; width: 6px; height: 6px; background: #ef4444; border-radius: 50%;"></span>
-                        </button>
+                        <!-- Notification Bell with Live Warning Count & Dropdown -->
+                        <div style="position: relative;" id="zoho-notif-wrap">
+                            <button class="zoho-top-icon-btn" id="zoho-notif-bell-btn" title="Notifications" style="position: relative;">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                                </svg>
+                                <span id="zoho-notif-badge" class="hidden" style="position: absolute; top: 1px; right: 1px; min-width: 15px; height: 15px; padding: 0 3px; background: #ef4444; color: #fff; font-size: 0.62rem; font-weight: 700; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;">0</span>
+                            </button>
+                            <div id="zoho-notif-dropdown" class="nav-notif-dropdown hidden" style="right: 0; top: 38px; text-align: left;">
+                                <div class="nav-notif-header">
+                                    <span>Warning & Progress Notifications</span>
+                                    <button type="button" id="zoho-notif-mark-all" style="background: #fff; border: 1px solid #cbd5e1; color: #334155; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; cursor: pointer;">Mark all read</button>
+                                </div>
+                                <div id="zoho-notif-list">
+                                    <div style="padding: 1rem; text-align: center; color: #64748b; font-size: 0.78rem;">No notifications.</div>
+                                </div>
+                            </div>
+                        </div>
 
                         <!-- User Avatar (Red circular avatar from attached pic) & Persona Switcher -->
                         <div class="zoho-user-avatar-wrap">
@@ -487,6 +503,82 @@ export class ZohoPreview {
         modal.addEventListener("click", (e) => {
             if (e.target === modal) closeModal();
         });
+
+        // Notification bell dropdown toggle
+        const notifWrap = container.querySelector("#zoho-notif-wrap");
+        const notifBell = container.querySelector("#zoho-notif-bell-btn");
+        const notifDropdown = container.querySelector("#zoho-notif-dropdown");
+        const notifMarkAll = container.querySelector("#zoho-notif-mark-all");
+
+        if (notifBell && notifDropdown) {
+            notifBell.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                notifDropdown.classList.toggle("hidden");
+                if (!notifDropdown.classList.contains("hidden")) {
+                    const empId = store.getState().zohoActiveEmployee;
+                    if (empId !== "MD001") {
+                        const notifs = await ApiService.getEmployeeNotifications(empId).catch(() => []);
+                        this.syncZohoNotificationsBell(container, notifs);
+                    }
+                }
+            });
+        }
+
+        if (notifMarkAll) {
+            notifMarkAll.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                const empId = store.getState().zohoActiveEmployee;
+                if (empId === "MD001") return;
+                await ApiService.markAllNotificationsRead(empId).catch(() => {});
+                const notifs = await ApiService.getEmployeeNotifications(empId).catch(() => []);
+                this.syncZohoNotificationsBell(container, notifs);
+                await this.renderCurrentTab(container);
+            });
+        }
+
+        document.addEventListener("click", (e) => {
+            if (notifWrap && notifDropdown && !notifWrap.contains(e.target)) {
+                notifDropdown.classList.add("hidden");
+            }
+        });
+    }
+
+    static syncZohoNotificationsBell(container, notifications) {
+        if (!container) return;
+        const badge = container.querySelector("#zoho-notif-badge");
+        const listEl = container.querySelector("#zoho-notif-list");
+        const list = notifications || [];
+        const unread = list.filter(n => !n.is_read && !n.is_resolved).length;
+
+        if (badge) {
+            if (unread > 0) {
+                badge.textContent = unread;
+                badge.classList.remove("hidden");
+            } else {
+                badge.classList.add("hidden");
+            }
+        }
+
+        if (listEl) {
+            if (list.length === 0) {
+                listEl.innerHTML = `<div style="padding: 1rem; text-align: center; color: #64748b; font-size: 0.78rem;">No notifications. You are up to date!</div>`;
+                return;
+            }
+            listEl.innerHTML = list.map(n => {
+                const meta = getHrStatusMeta(n.warning_stage);
+                return `
+                    <div class="nav-notif-item ${!n.is_read ? 'unread' : ''} ${n.is_resolved ? 'resolved' : ''}">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                            <span class="zoho-session-meta-pill ${meta.cssClass}">${meta.icon}${this.escapeHtml(n.warning_stage)}</span>
+                            ${n.is_resolved ? `<span style="color:#059669;font-size:0.68rem;font-weight:700;">Resolved</span>` : ""}
+                        </div>
+                        <div style="font-weight:600;color:#0f172a;">${this.escapeHtml(n.title)}</div>
+                        <div style="color:#475569;margin-top:3px;line-height:1.4;">${this.escapeHtml(n.message)}</div>
+                        <div style="font-size:0.68rem;color:#94a3b8;margin-top:4px;">${new Date(n.created_at).toLocaleString()}</div>
+                    </div>
+                `;
+            }).join("");
+        }
     }
 
     /**
@@ -538,9 +630,9 @@ export class ZohoPreview {
         `;
 
         try {
-            // Fetch live employee details, courses, and department colleagues
+            // Fetch live employee details, courses, notifications, and department colleagues
             const isHr = empId === "HR001";
-            const [stats, courses, allUsers] = await Promise.all([
+            const [stats, courses, notifications, allUsers] = await Promise.all([
                 ApiService.getEmployeeDashboard(empId).catch(() => ({
                     employee_id: empId,
                     name: isHr ? "Sarah Jenkins" : "Alex Morgan",
@@ -548,6 +640,7 @@ export class ZohoPreview {
                     department: isHr ? "Human Resources" : "Data Engineering"
                 })),
                 ApiService.getAssignedCourses(empId).catch(() => []),
+                ApiService.getEmployeeNotifications(empId).catch(() => []),
                 ApiService.getAvailableUsers().catch(() => [
                     { employee_id: "EMP101", name: "Alex Morgan", department: "Data Engineering" },
                     { employee_id: "EMP102", name: "David Chen", department: "Cloud Architecture" },
@@ -556,6 +649,9 @@ export class ZohoPreview {
                     { employee_id: "HR001", name: "Sarah Jenkins", role: "hr_admin", department: "Human Resources" }
                 ])
             ]);
+
+            this.syncZohoNotificationsBell(document.getElementById("zoho-app-container"), notifications);
+            const activeAlerts = (notifications || []).filter(n => !n.is_resolved);
 
             // Filter out current employee to get colleagues
             const colleagues = allUsers.filter(u => u.employee_id !== empId && u.role !== 'hr_admin').slice(0, 3);
@@ -699,6 +795,37 @@ export class ZohoPreview {
                             </div>
                         ` : ''}
 
+                        <!-- Active Warning / Risk Notification Banners for Employee -->
+                        ${!isHr && activeAlerts.length > 0 ? `
+                            <div style="display: flex; flex-direction: column; gap: 10px;">
+                                ${activeAlerts.map(n => {
+                                    const meta = getHrStatusMeta(n.warning_stage);
+                                    const stageCls = n.warning_stage.toLowerCase().replace(/\s+/g, "-");
+                                    return `
+                                        <div class="emp-notif-banner stage-${stageCls}" style="border-radius: 8px; padding: 12px 14px;">
+                                            <div style="flex: 1;">
+                                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                                    <span class="zoho-session-meta-pill ${meta.cssClass}">${meta.icon}${this.escapeHtml(meta.label)}</span>
+                                                    <strong style="font-size: 0.85rem; color: #0f172a;">${this.escapeHtml(n.title)}</strong>
+                                                </div>
+                                                <div style="font-size: 0.78rem; color: #334155; margin-top: 5px; line-height: 1.4;">
+                                                    ${this.escapeHtml(n.message)}
+                                                </div>
+                                                ${renderWarningStepperHtml(n.warning_stage)}
+                                            </div>
+                                            ${n.assignment_id ? `
+                                                <button class="zoho-btn-track-action btn-open-course-modal"
+                                                    data-assignment-id="${n.assignment_id}"
+                                                    style="background: #0077cc; color: #ffffff; border-color: #0077cc; white-space: nowrap;">
+                                                    Update Progress
+                                                </button>
+                                            ` : ""}
+                                        </div>
+                                    `;
+                                }).join("")}
+                            </div>
+                        ` : ''}
+
                         <!-- Activity / Course Session Cards List -->
                         <div class="zoho-activity-list" id="zoho-sessions-container">
                             <!-- 1. The exact upcoming session card from the attached screenshot -->
@@ -750,7 +877,12 @@ export class ZohoPreview {
                                                     </div>
                                                     <span style="font-size: 0.72rem; font-weight: 700; color: #1e293b;">${c.progress_percentage || 0}%</span>
                                                     <span class="zoho-session-meta-pill ${statusClass}">${c.course_status}</span>
-                                                    ${c.admin_status === 'On Risk' ? '<span class="zoho-session-meta-pill on-risk">⚠️ On Risk</span>' : ''}
+                                                    ${(() => {
+                                                        const hrMeta = getHrStatusMeta(c.admin_status);
+                                                        return (hrMeta.isWarning || hrMeta.isRisk)
+                                                            ? `<span class="zoho-session-meta-pill ${hrMeta.cssClass}" title="${hrMeta.label}">${hrMeta.icon}${hrMeta.shortLabel}</span>`
+                                                            : '';
+                                                    })()}
                                                     <button class="zoho-btn-track-action btn-open-course-modal" 
                                                         data-assignment-id="${c.id}" 
                                                         data-code="${c.course ? c.course.course_code : ''}" 
@@ -956,15 +1088,16 @@ export class ZohoPreview {
             });
         }
 
-        // Open modal from any course card button with pre-selected values
+        // Open modal from any course card or notification banner button with pre-selected values
         const updateBtns = viewport.querySelectorAll(".btn-open-course-modal");
         updateBtns.forEach(btn => {
             btn.addEventListener("click", () => {
                 const asgnId = btn.getAttribute("data-assignment-id");
-                const curStatus = btn.getAttribute("data-status") || "In Progress";
-                const curPct = btn.getAttribute("data-pct") || "50";
-                const curExam = btn.getAttribute("data-exam") || "";
-                const curNotes = btn.getAttribute("data-notes") || "";
+                const matchedCourse = courses.find(c => String(c.id) === String(asgnId));
+                const curStatus = btn.getAttribute("data-status") || (matchedCourse ? matchedCourse.course_status : "In Progress");
+                const curPct = btn.getAttribute("data-pct") || (matchedCourse ? String(matchedCourse.progress_percentage ?? 50) : "50");
+                const curExam = btn.getAttribute("data-exam") || (matchedCourse && matchedCourse.exam_date ? matchedCourse.exam_date : "");
+                const curNotes = btn.getAttribute("data-notes") || (matchedCourse && matchedCourse.latest_comments ? matchedCourse.latest_comments : "");
 
                 if (selectCourse) selectCourse.value = asgnId;
                 if (selectStatus) {
@@ -1091,6 +1224,18 @@ export class ZohoPreview {
                                     <strong class="zoho-hr-kpi-value" id="zoho-kpi-unique-employees">${uniqueEmployees.length}</strong>
                                 </span>
                             </div>
+                            <div class="zoho-hr-kpi-card warnings">
+                                <span class="zoho-hr-kpi-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                                    </svg>
+                                </span>
+                                <span class="zoho-hr-kpi-copy">
+                                    <span class="zoho-hr-kpi-label" id="zoho-kpi-warnings-label">Warnings (W1:${stats.warning_1 || 0}/W2:${stats.warning_2 || 0}/W3:${stats.warning_3 || 0})</span>
+                                    <strong class="zoho-hr-kpi-value" id="zoho-kpi-warnings">${stats.total_warnings || 0}</strong>
+                                </span>
+                            </div>
                             <div class="zoho-hr-kpi-card on-risk">
                                 <span class="zoho-hr-kpi-icon" aria-hidden="true">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -1206,11 +1351,15 @@ export class ZohoPreview {
                                                 <td><strong>${emp ? emp.name : ''}</strong></td>
                                                 <td>
                                                     <select class="zoho-table-course-select" data-emp-id="${empId}" style="width: 100%; max-width: 250px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; font-weight: 600; color: #1e293b; background: #ffffff; cursor: pointer;">
-                                                        ${empData.assignments.map(a => `
-                                                            <option value="${a.id}" ${a.id === firstAsgn.id ? 'selected' : ''}>
-                                                                ${a.course ? a.course.course_code : 'Course'} - ${a.course ? a.course.course_name : a.certification_name} (${a.progress_percentage}%)
-                                                            </option>
-                                                        `).join("")}
+                                                        ${empData.assignments.map(a => {
+                                                            const hrMeta = getHrStatusMeta(a.admin_status);
+                                                            const flag = (hrMeta.isWarning || hrMeta.isRisk) ? ` [${hrMeta.shortLabel}]` : "";
+                                                            return `
+                                                                <option value="${a.id}" ${a.id === firstAsgn.id ? 'selected' : ''}>
+                                                                    ${a.course ? a.course.course_code : 'Course'} - ${a.course ? a.course.course_name : a.certification_name} (${a.progress_percentage}%)${flag}
+                                                                </option>
+                                                            `;
+                                                        }).join("")}
                                                     </select>
                                                 </td>
                                                 <td class="cell-progress">
@@ -1234,10 +1383,15 @@ export class ZohoPreview {
                                                 <td class="cell-comments" style="max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                                     <!-- Filled dynamically -->
                                                 </td>
-                                                <td class="cell-actions" style="text-align: center;">
-                                                    <button class="btn-zoho-verify-edit" data-emp-id="${empId}" data-asgn-id="${firstAsgn.id}" style="background: #ffffff; border: 1px solid #0077cc; color: #0077cc; padding: 4px 10px; border-radius: 4px; font-size: 0.76rem; font-weight: 600; cursor: pointer; transition: all 150ms ease;">
-                                                        ✏️ Verify / Edit
-                                                    </button>
+                                                <td class="cell-actions" style="text-align: center; white-space: nowrap;">
+                                                    <div style="display: inline-flex; gap: 5px; align-items: center;">
+                                                        <button class="btn-zoho-warn" data-emp-id="${empId}" data-asgn-id="${firstAsgn.id}" style="background: #fffbeb; border: 1px solid #f59e0b; color: #b45309; padding: 4px 8px; border-radius: 4px; font-size: 0.74rem; font-weight: 600; cursor: pointer;">
+                                                            ⚠️ Warn
+                                                        </button>
+                                                        <button class="btn-zoho-verify-edit" data-emp-id="${empId}" data-asgn-id="${firstAsgn.id}" style="background: #ffffff; border: 1px solid #0077cc; color: #0077cc; padding: 4px 10px; border-radius: 4px; font-size: 0.76rem; font-weight: 600; cursor: pointer; transition: all 150ms ease;">
+                                                            ✏️ Verify / Edit
+                                                        </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         `;
@@ -1336,14 +1490,21 @@ export class ZohoPreview {
                                         </div>
                                     </div>
 
-                                    <!-- Overall Administrative Status (Section 7.2) -->
+                                    <!-- Overall Administrative Status (Sequential Warning 1 -> 2 -> 3 -> On Risk) -->
                                     <div class="form-group" style="margin-bottom: 12px;">
-                                        <label class="form-label" style="font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 4px; display: block;">Overall Administrative Status</label>
+                                        <label class="form-label" style="font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 4px; display: block;">Overall Administrative Status (HR Status)</label>
                                         <select id="zoho-edit-admin-status" class="form-select" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.85rem; font-family: inherit;">
                                             <option value="In Progress">In Progress</option>
-                                            <option value="On Risk">⚠️ On Risk (Needs attention)</option>
+                                            <option value="Warning 1">⚠️ Warning 1 (1st Warning - Day 1)</option>
+                                            <option value="Warning 2">⚠️ Warning 2 (2nd Warning - Day 2)</option>
+                                            <option value="Warning 3">🔔 Warning 3 (3rd Warning - Day 3)</option>
+                                            <option value="On Risk">🚨 On Risk (Final)</option>
                                             <option value="Certified">Certified</option>
                                         </select>
+                                        <div id="zoho-edit-stepper-wrap"></div>
+                                        <div style="font-size: 0.72rem; color: #64748b; margin-top: 4px;">
+                                            Sequence: Warning 1 (Day 1) &rarr; Warning 2 (Day 2) &rarr; Warning 3 (Day 3) &rarr; On Risk (Final). Employee is notified automatically.
+                                        </div>
                                     </div>
 
                                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
@@ -1390,10 +1551,22 @@ export class ZohoPreview {
             const updateRowForAssignment = (rowEl, asgn) => {
                 if (!rowEl || !asgn) return;
 
-                // Update the Verify/Edit button's target assignment id
+                // Update the Verify/Edit and Warn buttons' target assignment id
                 const btnEdit = rowEl.querySelector(".btn-zoho-verify-edit");
                 if (btnEdit) {
                     btnEdit.setAttribute("data-asgn-id", asgn.id);
+                }
+                const btnWarn = rowEl.querySelector(".btn-zoho-warn");
+                if (btnWarn) {
+                    btnWarn.setAttribute("data-asgn-id", asgn.id);
+                    const meta = getHrStatusMeta(asgn.admin_status);
+                    if (meta.nextStage && asgn.course_status !== "Completed") {
+                        btnWarn.style.display = "inline-block";
+                        btnWarn.textContent = meta.nextStage === "On Risk" ? "🚨 On Risk" : `⚠️ ${meta.nextStage}`;
+                        btnWarn.title = `Escalate to ${meta.nextStage} and notify employee`;
+                    } else {
+                        btnWarn.style.display = "none";
+                    }
                 }
 
                 // 1. Progress
@@ -1423,10 +1596,10 @@ export class ZohoPreview {
                 const cellAdminStatus = rowEl.querySelector(".cell-admin-status");
                 if (cellAdminStatus) {
                     const ast = asgn.admin_status || "In Progress";
-                    const badgeClass = ast === "On Risk" ? "on-risk" : (ast === "Certified" ? "completed" : "in-progress");
+                    const meta = getHrStatusMeta(ast);
                     cellAdminStatus.innerHTML = `
-                        <span class="zoho-session-meta-pill ${badgeClass}">
-                            ${ast === "On Risk" ? '⚠️ ' : ''}${ast}
+                        <span class="zoho-session-meta-pill ${meta.cssClass}" title="${meta.label}">
+                            ${meta.icon}${ast}
                         </span>
                     `;
                 }
@@ -1793,7 +1966,10 @@ export class ZohoPreview {
                     auditSubtitle.textContent = `Editing: ${empData.employee.name} (${asgn.course ? asgn.course.course_code : 'Course'})`;
                     viewport.querySelector("#zoho-edit-course-status").value = asgn.course_status || "In Progress";
                     viewport.querySelector("#zoho-edit-progress-pct").value = asgn.progress_percentage !== undefined ? asgn.progress_percentage : 0;
-                    viewport.querySelector("#zoho-edit-admin-status").value = asgn.admin_status || "In Progress";
+                    const adminStatusSelect = viewport.querySelector("#zoho-edit-admin-status");
+                    adminStatusSelect.innerHTML = renderAdminStatusOptions(asgn.admin_status || "In Progress");
+                    const stepperWrap = viewport.querySelector("#zoho-edit-stepper-wrap");
+                    if (stepperWrap) stepperWrap.innerHTML = renderWarningStepperHtml(asgn.admin_status || "In Progress");
                     viewport.querySelector("#zoho-edit-exam-date").value = asgn.exam_date || "";
                     viewport.querySelector("#zoho-edit-cert-date").value = asgn.certified_date || "";
                     viewport.querySelector("#zoho-edit-audit-reason").value = "";
@@ -1801,6 +1977,54 @@ export class ZohoPreview {
                     auditModal.classList.remove("hidden");
                 });
             }
+
+            // Wire quick Warn/Escalate buttons in Zoho HR Grid
+            const refreshHeaderStats = async () => {
+                const updatedStats = await ApiService.getAdminDashboard();
+                const statsValues = {
+                    "#zoho-kpi-total-enrolled": updatedStats.total_assignments,
+                    "#zoho-kpi-unique-employees": uniqueEmployees.length,
+                    "#zoho-kpi-warnings": updatedStats.total_warnings || 0,
+                    "#zoho-kpi-on-risk": updatedStats.on_risk,
+                    "#zoho-kpi-certified": updatedStats.certified
+                };
+                for (const [selector, value] of Object.entries(statsValues)) {
+                    const statEl = viewport.querySelector(selector);
+                    if (statEl) statEl.textContent = value;
+                }
+                const warnLabelEl = viewport.querySelector("#zoho-kpi-warnings-label");
+                if (warnLabelEl) {
+                    warnLabelEl.textContent = `Warnings (W1:${updatedStats.warning_1 || 0}/W2:${updatedStats.warning_2 || 0}/W3:${updatedStats.warning_3 || 0})`;
+                }
+            };
+
+            viewport.querySelectorAll(".btn-zoho-warn").forEach(btn => {
+                btn.addEventListener("click", async () => {
+                    const asgnId = parseInt(btn.getAttribute("data-asgn-id"));
+                    const empId = btn.getAttribute("data-emp-id");
+                    const empData = employeeMap.get(empId);
+                    const asgn = empData ? empData.assignments.find(a => a.id === asgnId) : null;
+                    const row = viewport.querySelector(`#row-emp-${empId}`);
+                    if (!asgn) return;
+
+                    const meta = getHrStatusMeta(asgn.admin_status);
+                    if (!meta.nextStage) return;
+
+                    try {
+                        const updated = await ApiService.escalateAssignment(asgn.id, {
+                            administrator_id: "HR001",
+                            administrator_name: "Sarah Jenkins",
+                            reason: `HR issued ${meta.nextStage} in Zoho People Grid and notified employee to update progress.`,
+                        });
+                        Object.assign(asgn, updated);
+                        if (row) updateRowForAssignment(row, asgn);
+                        await refreshHeaderStats();
+                        store.showToast(`${empData.employee.name} escalated to ${meta.nextStage} and notified.`, "info");
+                    } catch (err) {
+                        store.showToast(err.message, "error");
+                    }
+                });
+            });
 
             // Form submission for administrative modification
             if (auditForm) {
@@ -1850,17 +2074,7 @@ export class ZohoPreview {
                         }
 
                         // Refresh header stats count
-                        const updatedStats = await ApiService.getAdminDashboard();
-                        const statsValues = {
-                            "#zoho-kpi-total-enrolled": updatedStats.total_assignments,
-                            "#zoho-kpi-unique-employees": uniqueEmployees.length,
-                            "#zoho-kpi-on-risk": updatedStats.on_risk,
-                            "#zoho-kpi-certified": updatedStats.certified
-                        };
-                        for (const [selector, value] of Object.entries(statsValues)) {
-                            const statEl = viewport.querySelector(selector);
-                            if (statEl) statEl.textContent = value;
-                        }
+                        await refreshHeaderStats();
 
                         store.showToast("Assignment record updated and logged to audit trail!", "success");
                         closeAuditModal();

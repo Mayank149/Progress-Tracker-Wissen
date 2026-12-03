@@ -4,12 +4,18 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session, joinedload
 
 from ..database import get_db
-from ..models import User, CourseAssignment, ProgressHistory
+from ..models import User, CourseAssignment, Notification, ProgressHistory
 from ..schemas import (
     CourseAssignmentRead,
     EmployeeDashboardStats,
     EmployeeProgressUpdate,
+    NotificationRead,
     ProgressHistoryRead,
+)
+from ..warning_service import (
+    WARNING_STAGES,
+    evaluate_and_escalate_warnings,
+    resolve_warnings_on_employee_update,
 )
 
 router = APIRouter(prefix="/api/employee", tags=["Employee Portal"])
@@ -41,6 +47,8 @@ def get_employee_dashboard(
     Displays employee name, ID, email, total assigned courses,
     completed courses, courses in progress, and courses not yet started.
     """
+    evaluate_and_escalate_warnings(db)
+
     assignments = db.query(CourseAssignment).filter(
         CourseAssignment.employee_id == current_user.id
     ).all()
@@ -50,6 +58,7 @@ def get_employee_dashboard(
     in_progress = sum(1 for a in assignments if a.course_status == "In Progress")
     not_started = sum(1 for a in assignments if a.course_status == "Not Started")
     certified = sum(1 for a in assignments if a.admin_status == "Certified" or a.certified_date is not None)
+    active_warnings = sum(1 for a in assignments if a.admin_status in (*WARNING_STAGES, "On Risk"))
 
     return EmployeeDashboardStats(
         employee_id=current_user.employee_id,
@@ -59,7 +68,8 @@ def get_employee_dashboard(
         completed=completed,
         in_progress=in_progress,
         not_started=not_started,
-        certified=certified
+        certified=certified,
+        active_warnings=active_warnings,
     )
 
 
@@ -73,6 +83,8 @@ def get_assigned_courses(
     Returns only the courses assigned to the logged-in employee.
     Includes course metadata, progress status, and history.
     """
+    evaluate_and_escalate_warnings(db)
+
     assignments = db.query(CourseAssignment).options(
         joinedload(CourseAssignment.course),
         joinedload(CourseAssignment.progress_history),
@@ -135,6 +147,9 @@ def submit_course_progress(
     if update_data.comments:
         assignment.latest_comments = update_data.comments
 
+    # Clear Warning 1/2/3 back to In Progress when employee submits a progress update
+    resolve_warnings_on_employee_update(db, assignment, current_user.name, now=now)
+
     # 4. Append to Progress History (Section 4.5 & 6.3)
     # Determine the reporting period (e.g. Next Week number or user provided label)
     history_count = db.query(ProgressHistory).filter(
@@ -183,3 +198,58 @@ def get_assignment_history(
     ).order_by(ProgressHistory.timestamp.desc()).all()
 
     return history
+
+
+@router.get("/notifications", response_model=List[NotificationRead])
+def get_employee_notifications(
+    current_user: User = Depends(get_current_employee),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns warning & risk notifications for the logged-in employee,
+    after evaluating daily warning escalations.
+    """
+    evaluate_and_escalate_warnings(db)
+
+    return (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id)
+        .order_by(Notification.is_resolved.asc(), Notification.created_at.desc())
+        .all()
+    )
+
+
+@router.post("/notifications/{notification_id}/read", response_model=NotificationRead)
+def mark_notification_read(
+    notification_id: int,
+    current_user: User = Depends(get_current_employee),
+    db: Session = Depends(get_db),
+):
+    """Marks a single employee notification as read."""
+    notif = (
+        db.query(Notification)
+        .filter(Notification.id == notification_id, Notification.user_id == current_user.id)
+        .first()
+    )
+    if not notif:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found.")
+
+    notif.is_read = True
+    db.commit()
+    db.refresh(notif)
+    return notif
+
+
+@router.post("/notifications/read-all")
+def mark_all_notifications_read(
+    current_user: User = Depends(get_current_employee),
+    db: Session = Depends(get_db),
+):
+    """Marks all notifications for the current employee as read."""
+    updated = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id, Notification.is_read == False)
+        .update({"is_read": True}, synchronize_session=False)
+    )
+    db.commit()
+    return {"marked_read": updated}

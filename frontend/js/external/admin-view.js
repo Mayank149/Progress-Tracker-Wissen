@@ -15,6 +15,11 @@ import {
     groupAndEnrichAuditLogs,
     filterAndSortAuditGroups
 } from "../analytics-helpers.js";
+import {
+    getHrStatusMeta,
+    renderAdminStatusOptions,
+    renderWarningStepperHtml,
+} from "../warning-ui.js";
 
 export class ExternalAdminView {
     static async render(container, user) {
@@ -55,10 +60,15 @@ export class ExternalAdminView {
                     <span class="stat-value" id="admin-stat-inprogress" style="color: var(--primary);">--</span>
                     <span class="stat-meta">Active coursework</span>
                 </div>
+                <div class="stat-card warning-alert">
+                    <span class="stat-label" style="color: #b45309;">⚠️ Warnings (1-3)</span>
+                    <span class="stat-value" id="admin-stat-warnings" style="color: #d97706;">--</span>
+                    <span class="stat-meta" id="admin-stat-warnings-meta" style="color: #b45309;">W1: 0 • W2: 0 • W3: 0</span>
+                </div>
                 <div class="stat-card risk-alert">
-                    <span class="stat-label" style="color: #b91c1c;">⚠️ On Risk</span>
+                    <span class="stat-label" style="color: #b91c1c;">🚨 On Risk (Final)</span>
                     <span class="stat-value" id="admin-stat-onrisk" style="color: #b91c1c;">--</span>
-                    <span class="stat-meta" style="color: #dc2626;">Stalled or close exam date</span>
+                    <span class="stat-meta" style="color: #dc2626;">Escalated after 3 warnings</span>
                 </div>
                 <div class="stat-card cert-highlight">
                     <span class="stat-label" style="color: #15803d;">Certified</span>
@@ -82,10 +92,14 @@ export class ExternalAdminView {
 
                     <!-- Search & Filter Controls (Section 5.5) -->
                     <div class="filter-bar" id="admin-filter-bar" style="flex-wrap: wrap;">
-                        <select id="filter-admin-status" class="form-select" style="width: 135px; padding: 0.45rem;">
+                        <select id="filter-admin-status" class="form-select" style="width: 155px; padding: 0.45rem;">
                             <option value="">All HR Status</option>
                             <option value="In Progress">In Progress</option>
-                            <option value="On Risk">On Risk</option>
+                            <option value="Warnings">All Warnings (1-3)</option>
+                            <option value="Warning 1">Warning 1 (Day 1)</option>
+                            <option value="Warning 2">Warning 2 (Day 2)</option>
+                            <option value="Warning 3">Warning 3 (Day 3)</option>
+                            <option value="On Risk">On Risk (Final)</option>
                             <option value="Certified">Certified</option>
                         </select>
                         <select id="filter-course-status" class="form-select" style="width: 135px; padding: 0.45rem;">
@@ -201,6 +215,12 @@ export class ExternalAdminView {
             container.querySelector("#admin-stat-employees").textContent = stats.total_employees;
             container.querySelector("#admin-stat-assignments").textContent = stats.total_assignments;
             container.querySelector("#admin-stat-inprogress").textContent = stats.in_progress;
+            const warningsEl = container.querySelector("#admin-stat-warnings");
+            if (warningsEl) warningsEl.textContent = stats.total_warnings || 0;
+            const warningsMetaEl = container.querySelector("#admin-stat-warnings-meta");
+            if (warningsMetaEl) {
+                warningsMetaEl.textContent = `W1: ${stats.warning_1 || 0} • W2: ${stats.warning_2 || 0} • W3: ${stats.warning_3 || 0}`;
+            }
             container.querySelector("#admin-stat-onrisk").textContent = stats.on_risk;
             container.querySelector("#admin-stat-certified").textContent = stats.certified;
             container.querySelector("#admin-stat-exams").textContent = stats.upcoming_exams_count;
@@ -284,11 +304,15 @@ export class ExternalAdminView {
                         </td>
                         <td>
                             <select class="ext-table-course-select form-select" data-emp-id="${empId}" style="width: 100%; max-width: 260px; padding: 4px 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer;">
-                                ${empData.assignments.map(a => `
-                                    <option value="${a.id}" ${a.id === targetAsgn.id ? 'selected' : ''}>
-                                        ${a.course ? a.course.course_code : 'Course'} - ${a.course ? a.course.course_name : a.certification_name} (${a.progress_percentage}%)
-                                    </option>
-                                `).join("")}
+                                ${empData.assignments.map(a => {
+                                    const hrMeta = getHrStatusMeta(a.admin_status);
+                                    const flag = (hrMeta.isWarning || hrMeta.isRisk) ? ` [${hrMeta.shortLabel}]` : "";
+                                    return `
+                                        <option value="${a.id}" ${a.id === targetAsgn.id ? 'selected' : ''}>
+                                            ${a.course ? a.course.course_code : 'Course'} - ${a.course ? a.course.course_name : a.certification_name} (${a.progress_percentage}%)${flag}
+                                        </option>
+                                    `;
+                                }).join("")}
                             </select>
                         </td>
                         <td class="ext-cell-progress">
@@ -312,10 +336,15 @@ export class ExternalAdminView {
                         <td class="ext-cell-week-2">
                             <!-- Filled dynamically -->
                         </td>
-                        <td style="text-align: center;">
-                            <button class="btn btn-outline btn-sm btn-edit-asgn" data-id="${targetAsgn.id}" data-emp-id="${empId}">
-                                ✏️ Verify / Edit
-                            </button>
+                        <td style="text-align: center; white-space: nowrap;">
+                            <div style="display: inline-flex; gap: 6px; align-items: center;">
+                                <button class="btn btn-outline btn-sm btn-escalate-asgn" data-id="${targetAsgn.id}" data-emp-id="${empId}" title="Send next warning & notify employee">
+                                    ⚠️ Warn
+                                </button>
+                                <button class="btn btn-outline btn-sm btn-edit-asgn" data-id="${targetAsgn.id}" data-emp-id="${empId}">
+                                    ✏️ Verify / Edit
+                                </button>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -325,10 +354,22 @@ export class ExternalAdminView {
             const updateRowForAssignment = (rowEl, asgn) => {
                 if (!rowEl || !asgn) return;
 
-                // Update the Verify/Edit button's target assignment id
+                // Update the Verify/Edit and Escalate buttons' target assignment id
                 const btnEdit = rowEl.querySelector(".btn-edit-asgn");
                 if (btnEdit) {
                     btnEdit.setAttribute("data-id", asgn.id);
+                }
+                const btnWarn = rowEl.querySelector(".btn-escalate-asgn");
+                if (btnWarn) {
+                    btnWarn.setAttribute("data-id", asgn.id);
+                    const meta = getHrStatusMeta(asgn.admin_status);
+                    if (meta.nextStage && asgn.course_status !== "Completed") {
+                        btnWarn.style.display = "inline-flex";
+                        btnWarn.textContent = meta.nextStage === "On Risk" ? "🚨 Mark On Risk" : `⚠️ Send ${meta.nextStage}`;
+                        btnWarn.title = `Escalate HR Status to ${meta.nextStage} and notify employee`;
+                    } else {
+                        btnWarn.style.display = "none";
+                    }
                 }
 
                 // 1. Progress
@@ -358,10 +399,10 @@ export class ExternalAdminView {
                 const cellAdminStatus = rowEl.querySelector(".ext-cell-admin-status");
                 if (cellAdminStatus) {
                     const ast = asgn.admin_status || "In Progress";
-                    const badgeClass = ast === "On Risk" ? "on-risk" : (ast === "Certified" ? "certified" : "in-progress");
+                    const meta = getHrStatusMeta(ast);
                     cellAdminStatus.innerHTML = `
-                        <span class="status-pill ${badgeClass}">
-                            ${ast === "On Risk" ? '⚠️ ' : ''}${ast}
+                        <span class="status-pill ${meta.cssClass}" title="${meta.label}">
+                            ${meta.icon}${ast}
                         </span>
                     `;
                 }
@@ -427,13 +468,40 @@ export class ExternalAdminView {
                 });
             });
 
-            // Attach inline edit handlers
+            // Attach inline edit & warning escalation handlers
             tbody.querySelectorAll(".btn-edit-asgn").forEach(btn => {
                 btn.addEventListener("click", () => {
                     const id = parseInt(btn.getAttribute("data-id"));
                     const asgn = assignments.find(x => x.id === id);
                     const currentUser = store.getState().currentUser;
                     this.openEditModal(container, asgn, currentUser);
+                });
+            });
+
+            tbody.querySelectorAll(".btn-escalate-asgn").forEach(btn => {
+                btn.addEventListener("click", async () => {
+                    const id = parseInt(btn.getAttribute("data-id"));
+                    const asgn = assignments.find(x => x.id === id);
+                    const currentUser = store.getState().currentUser;
+                    if (!asgn || !currentUser) return;
+                    const meta = getHrStatusMeta(asgn.admin_status);
+                    if (!meta.nextStage) return;
+
+                    try {
+                        await ApiService.escalateAssignment(asgn.id, {
+                            administrator_id: currentUser.employee_id,
+                            administrator_name: currentUser.name,
+                            reason: `HR issued ${meta.nextStage} and notified employee to update progress.`,
+                        });
+                        store.showToast(
+                            `${asgn.employee ? asgn.employee.name : 'Employee'} escalated to ${meta.nextStage} and notified.`,
+                            "info"
+                        );
+                        await this.loadDashboardStats(container);
+                        await this.loadAssignments(container);
+                    } catch (err) {
+                        store.showToast(err.message, "error");
+                    }
                 });
             });
 
@@ -672,8 +740,9 @@ export class ExternalAdminView {
                                 <label class="form-label" for="assign-admin-status">Initial Admin Status</label>
                                 <select id="assign-admin-status" class="form-select">
                                     <option value="In Progress" selected>In Progress</option>
-                                    <option value="On Risk">On Risk</option>
+                                    <option value="Warning 1">⚠️ Warning 1 (Day 1)</option>
                                 </select>
+                                <div class="form-hint">Escalation follows: Warning 1 &rarr; Warning 2 &rarr; Warning 3 &rarr; On Risk</div>
                             </div>
                         </div>
                         <div class="modal-footer">
@@ -751,14 +820,16 @@ export class ExternalAdminView {
                                 </div>
                             </div>
 
-                            <!-- Overall Administrative Status (Section 7.2) -->
+                            <!-- Overall Administrative Status (Sequential Warning 1 -> 2 -> 3 -> On Risk) -->
                             <div class="form-group">
-                                <label class="form-label" for="edit-admin-status">Overall Administrative Status</label>
+                                <label class="form-label" for="edit-admin-status">Overall Administrative Status (HR Status)</label>
                                 <select id="edit-admin-status" class="form-select">
-                                    <option value="In Progress" ${assignment.admin_status === 'In Progress' ? 'selected' : ''}>In Progress</option>
-                                    <option value="On Risk" ${assignment.admin_status === 'On Risk' ? 'selected' : ''}>⚠️ On Risk (Needs attention)</option>
-                                    <option value="Certified" ${assignment.admin_status === 'Certified' ? 'selected' : ''}>Certified</option>
+                                    ${renderAdminStatusOptions(assignment.admin_status)}
                                 </select>
+                                ${renderWarningStepperHtml(assignment.admin_status)}
+                                <div class="form-hint" style="margin-top: 4px;">
+                                    Daily sequence: Day 1 Warning 1 &rarr; Day 2 Warning 2 &rarr; Day 3 Warning 3 &rarr; Final On Risk. Employee is automatically notified on each warning.
+                                </div>
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
