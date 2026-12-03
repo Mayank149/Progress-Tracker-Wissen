@@ -87,6 +87,13 @@ def seed_database(db: Session = None):
                 email="marcus.vance@wissen.com",
                 role="employee",
                 department="Software Engineering"
+            ),
+            User(
+                employee_id="MD001",
+                name="Managing Director",
+                email="md@wissen.com",
+                role="md",
+                department="Executive Leadership"
             )
         ]
         db.add_all(users)

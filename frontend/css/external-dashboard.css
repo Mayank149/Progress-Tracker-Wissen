@@ -159,6 +159,7 @@
 }
 
 .demo-chip-role.hr { background: #fee2e2; color: #991b1b; }
+.demo-chip-role.md { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
 .demo-chip-role.emp { background: #dbeafe; color: #1e40af; }
 
 /* ---------------------------------------------------------

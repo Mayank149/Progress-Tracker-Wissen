@@ -74,8 +74,8 @@ export class ExternalAuth {
                         <div class="demo-chip-name">${u.name} (${u.employee_id})</div>
                         <div style="font-size: 0.7rem; color: var(--neutral-500);">${u.department || 'Wissen'}</div>
                     </div>
-                    <span class="demo-chip-role ${u.role === 'hr_admin' ? 'hr' : 'emp'}">
-                        ${u.role === 'hr_admin' ? 'HR Admin' : 'Employee'}
+                    <span class="demo-chip-role ${u.role === 'hr_admin' ? 'hr' : (u.role === 'md' ? 'md' : 'emp')}">
+                        ${u.role === 'hr_admin' ? 'HR Admin' : (u.role === 'md' ? 'MD' : 'Employee')}
                     </span>
                 </button>
             `).join("");

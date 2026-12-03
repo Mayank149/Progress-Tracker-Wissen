@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .database import Base, engine, get_db
+from .database import Base, engine, get_db, SessionLocal
 from .models import User
 from .schemas import UserRead
 from .seed_data import seed_database
@@ -26,6 +26,20 @@ async def lifespan(app: FastAPI):
     # Startup: ensure tables exist and seed initial sample data
     Base.metadata.create_all(bind=engine)
     seed_database()
+    # Ensure MD001 persona exists even on pre-seeded databases
+    db = SessionLocal()
+    try:
+        if not db.query(User).filter(User.employee_id == "MD001").first():
+            db.add(User(
+                employee_id="MD001",
+                name="Managing Director",
+                email="md@wissen.com",
+                role="md",
+                department="Executive Leadership"
+            ))
+            db.commit()
+    finally:
+        db.close()
     yield
     # Shutdown logic (if any)
 

@@ -11,6 +11,12 @@
 
 import ApiService from "../api.js";
 import { store } from "../state.js";
+import {
+    getMetricPopupData,
+    filterAndSortHrEmployees,
+    groupAndEnrichAuditLogs,
+    filterAndSortAuditGroups
+} from "../analytics-helpers.js";
 
 export class ZohoPreview {
     static timerInterval = null;
@@ -1078,18 +1084,47 @@ export class ZohoPreview {
                                 </button>
                             </div>
 
-                            <!-- Right Controls: Sync Filter & Return link -->
+                            <!-- Right Controls: Return link -->
                             <div style="display: flex; align-items: center; gap: 14px;">
-                                <div id="zoho-sync-filter-wrap" style="display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #475569;">
-                                    <span>Sync Course:</span>
-                                    <select id="global-course-filter" style="padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.76rem; font-family: inherit; font-weight: 600; color: #1e293b; background: #f8fafc; cursor: pointer;">
-                                        <option value="">Default (First Course)</option>
-                                        ${Array.from(allAvailableCourseCodes).map(code => `<option value="${code}">${code}</option>`).join("")}
-                                    </select>
-                                </div>
                                 <button id="btn-back-to-activities" style="background: transparent; border: none; color: #0077cc; font-size: 0.82rem; font-weight: 600; cursor: pointer;">
                                     &larr; Return to My Space (Activities)
                                 </button>
+                            </div>
+                        </div>
+
+                        <!-- HR Course Enrollments Search, Certificate, Date & Sort Filter Bar -->
+                        <div id="zoho-sync-filter-wrap" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <input
+                                    type="text"
+                                    id="zoho-hr-search-input"
+                                    placeholder="Search employee name, ID, or course..."
+                                    style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; min-width: 220px; background: #ffffff; color: #1e293b;"
+                                />
+                                <select id="global-course-filter" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; font-weight: 600; color: #1e293b; background: #ffffff; cursor: pointer;">
+                                    <option value="">All Certificates</option>
+                                    ${Array.from(allAvailableCourseCodes).sort().map(code => `<option value="${code}">${code}</option>`).join("")}
+                                </select>
+                                <div style="display: flex; align-items: center; gap: 4px;">
+                                    <input
+                                        type="date"
+                                        id="zoho-hr-date-filter"
+                                        title="Filter by Exam Date or Certified Date"
+                                        style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; color: #1e293b; background: #ffffff;"
+                                    />
+                                    <button type="button" id="zoho-hr-date-clear" class="hidden" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.72rem; background: #ffffff; color: #475569; cursor: pointer;">Clear</button>
+                                </div>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span style="font-size: 0.75rem; color: #64748b; font-weight: 600;">Sort:</span>
+                                <select id="zoho-hr-sort-select" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; font-weight: 600; color: #1e293b; background: #ffffff; cursor: pointer;">
+                                    <option value="name-asc">Alphabetical (A–Z)</option>
+                                    <option value="name-desc">Alphabetical (Z–A)</option>
+                                    <option value="exam-asc">Exam Date (Soonest)</option>
+                                    <option value="exam-desc">Exam Date (Latest)</option>
+                                    <option value="cert-desc">Certified Date (Newest)</option>
+                                    <option value="progress-desc">Progress (High–Low)</option>
+                                </select>
                             </div>
                         </div>
 
@@ -1165,13 +1200,47 @@ export class ZohoPreview {
 
                         <!-- SECTION 2: Audit History Trail Table (Section 3.2 & 5.4) -->
                         <div id="zoho-section-audit" class="table-responsive hidden">
-                            <div style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+                            <div style="margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                                 <div style="font-size: 0.82rem; color: #475569;">
                                     Tracks all administrative changes, before/after values, timestamps, and mandatory modification reasons.
                                 </div>
                                 <button id="btn-refresh-zoho-audit" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; padding: 4px 10px; border-radius: 4px; font-size: 0.74rem; font-weight: 600; cursor: pointer;">
                                     🔄 Refresh Audit Log
                                 </button>
+                            </div>
+                            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <input
+                                        type="text"
+                                        id="zoho-audit-search-input"
+                                        placeholder="Search employee, admin, certificate, reason..."
+                                        style="padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; min-width: 230px; background: #ffffff; color: #1e293b;"
+                                    />
+                                    <select id="zoho-audit-cert-filter" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; font-weight: 600; color: #1e293b; background: #ffffff; cursor: pointer;">
+                                        <option value="">All Certificates</option>
+                                        ${Array.from(allAvailableCourseCodes).sort().map(code => `<option value="${code}">${code}</option>`).join("")}
+                                    </select>
+                                    <div style="display: flex; align-items: center; gap: 4px;">
+                                        <input
+                                            type="date"
+                                            id="zoho-audit-date-filter"
+                                            title="Filter audit logs by modification date"
+                                            style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; color: #1e293b; background: #ffffff;"
+                                        />
+                                        <button type="button" id="zoho-audit-date-clear" class="hidden" style="padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.72rem; background: #ffffff; color: #475569; cursor: pointer;">Clear</button>
+                                    </div>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <span style="font-size: 0.75rem; color: #64748b; font-weight: 600;">Sort:</span>
+                                    <select id="zoho-audit-sort-select" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; font-weight: 600; color: #1e293b; background: #ffffff; cursor: pointer;">
+                                        <option value="date-desc">Date (Newest First)</option>
+                                        <option value="date-asc">Date (Oldest First)</option>
+                                        <option value="emp-asc">Employee (A–Z)</option>
+                                        <option value="emp-desc">Employee (Z–A)</option>
+                                        <option value="cert-asc">Certificate (A–Z)</option>
+                                        <option value="admin-asc">Admin (A–Z)</option>
+                                    </select>
+                                </div>
                             </div>
                             <table class="data-table">
                                 <thead>
@@ -1349,20 +1418,81 @@ export class ZohoPreview {
                 }
             };
 
-            // Initialize every unique employee row with their first course
-            uniqueEmployees.forEach(empData => {
-                const empId = empData.employee ? empData.employee.employee_id : "";
-                const row = viewport.querySelector(`#row-emp-${empId}`);
-                if (row && empData.assignments.length > 0) {
-                    updateRowForAssignment(row, empData.assignments[0]);
-                }
-            });
+            const hrFilterState = {
+                search: "",
+                certCode: "",
+                dateStr: "",
+                sortBy: "name-asc"
+            };
 
-            // Listen for course selection changes within each employee row
-            const courseSelects = viewport.querySelectorAll(".zoho-table-course-select");
-            courseSelects.forEach(sel => {
-                sel.addEventListener("change", (e) => {
-                    const selectedAsgnId = parseInt(e.target.value);
+            const renderEnrollmentRows = () => {
+                const tbody = viewport.querySelector("#zoho-admin-grid-tbody");
+                if (!tbody) return;
+
+                const filteredEmployees = filterAndSortHrEmployees(uniqueEmployees, hrFilterState);
+                if (filteredEmployees.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="11" style="text-align: center; padding: 2rem; color: #64748b;">No employees match the selected search or filter criteria.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = filteredEmployees.map(empData => {
+                    const emp = empData.employee;
+                    const empId = emp ? emp.employee_id : "";
+                    const targetAsgn = (hrFilterState.certCode
+                        ? empData.assignments.find(a => a.course && a.course.course_code === hrFilterState.certCode)
+                        : null) || empData.assignments[0];
+
+                    return `
+                        <tr id="row-emp-${empId}" data-emp-id="${empId}">
+                            <td><code>${empId}</code></td>
+                            <td><strong>${emp ? emp.name : ''}</strong></td>
+                            <td>
+                                <select class="zoho-table-course-select" data-emp-id="${empId}" style="width: 100%; max-width: 250px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 0.78rem; font-family: inherit; font-weight: 600; color: #1e293b; background: #ffffff; cursor: pointer;">
+                                    ${empData.assignments.map(a => `
+                                        <option value="${a.id}" ${a.id === targetAsgn.id ? 'selected' : ''}>
+                                            ${a.course ? a.course.course_code : 'Course'} - ${a.course ? a.course.course_name : a.certification_name} (${a.progress_percentage}%)
+                                        </option>
+                                    `).join("")}
+                                </select>
+                            </td>
+                            <td class="cell-progress"></td>
+                            <td class="cell-course-status"></td>
+                            <td class="cell-admin-status"></td>
+                            <td class="cell-exam-date"></td>
+                            <td class="cell-week-1"></td>
+                            <td class="cell-week-2"></td>
+                            <td class="cell-comments" style="max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></td>
+                            <td class="cell-actions" style="text-align: center;">
+                                <button class="btn-zoho-verify-edit" data-emp-id="${empId}" data-asgn-id="${targetAsgn.id}" style="background: #ffffff; border: 1px solid #0077cc; color: #0077cc; padding: 4px 10px; border-radius: 4px; font-size: 0.76rem; font-weight: 600; cursor: pointer; transition: all 150ms ease;">
+                                    ✏️ Verify / Edit
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join("");
+
+                filteredEmployees.forEach(empData => {
+                    const empId = empData.employee ? empData.employee.employee_id : "";
+                    const row = viewport.querySelector(`#row-emp-${empId}`);
+                    const targetAsgn = (hrFilterState.certCode
+                        ? empData.assignments.find(a => a.course && a.course.course_code === hrFilterState.certCode)
+                        : null) || empData.assignments[0];
+                    if (row && targetAsgn) {
+                        updateRowForAssignment(row, targetAsgn);
+                    }
+                });
+            };
+
+            // Initial render of Enrollment rows
+            renderEnrollmentRows();
+
+            // Event delegation for course dropdown changes inside table
+            const gridTbody = viewport.querySelector("#zoho-admin-grid-tbody");
+            if (gridTbody) {
+                gridTbody.addEventListener("change", (e) => {
+                    const sel = e.target.closest(".zoho-table-course-select");
+                    if (!sel) return;
+                    const selectedAsgnId = parseInt(sel.value);
                     const empId = sel.getAttribute("data-emp-id");
                     const empData = employeeMap.get(empId);
                     if (empData) {
@@ -1373,114 +1503,166 @@ export class ZohoPreview {
                         }
                     }
                 });
-            });
+            }
 
-            // Handle global filter to sync all rows to a course
+            // Wire HR Employee Search, Certificate, Date & Sort controls
+            const hrSearchInput = viewport.querySelector("#zoho-hr-search-input");
             const globalFilter = viewport.querySelector("#global-course-filter");
+            const hrDateInput = viewport.querySelector("#zoho-hr-date-filter");
+            const hrDateClear = viewport.querySelector("#zoho-hr-date-clear");
+            const hrSortSelect = viewport.querySelector("#zoho-hr-sort-select");
+
+            if (hrSearchInput) {
+                hrSearchInput.addEventListener("input", (e) => {
+                    hrFilterState.search = e.target.value;
+                    renderEnrollmentRows();
+                });
+            }
             if (globalFilter) {
                 globalFilter.addEventListener("change", (e) => {
-                    const targetCode = e.target.value;
-                    uniqueEmployees.forEach(empData => {
-                        const empId = empData.employee ? empData.employee.employee_id : "";
-                        const row = viewport.querySelector(`#row-emp-${empId}`);
-                        const sel = row ? row.querySelector(".zoho-table-course-select") : null;
-                        if (!sel) return;
-
-                        if (!targetCode) {
-                            sel.value = empData.assignments[0].id;
-                            updateRowForAssignment(row, empData.assignments[0]);
-                        } else {
-                            const match = empData.assignments.find(a => a.course && a.course.course_code === targetCode);
-                            if (match) {
-                                sel.value = match.id;
-                                updateRowForAssignment(row, match);
-                            }
-                        }
-                    });
+                    hrFilterState.certCode = e.target.value;
+                    renderEnrollmentRows();
+                });
+            }
+            if (hrDateInput) {
+                hrDateInput.addEventListener("change", (e) => {
+                    hrFilterState.dateStr = e.target.value;
+                    if (hrDateClear) hrDateClear.classList.toggle("hidden", !hrFilterState.dateStr);
+                    renderEnrollmentRows();
+                });
+            }
+            if (hrDateClear) {
+                hrDateClear.addEventListener("click", () => {
+                    hrFilterState.dateStr = "";
+                    if (hrDateInput) hrDateInput.value = "";
+                    hrDateClear.classList.add("hidden");
+                    renderEnrollmentRows();
+                });
+            }
+            if (hrSortSelect) {
+                hrSortSelect.addEventListener("change", (e) => {
+                    hrFilterState.sortBy = e.target.value;
+                    renderEnrollmentRows();
                 });
             }
 
-            // Function to load and render Zoho Audit Logs table grouped cleanly by event
+            // Function to load, filter, sort, and render Zoho Audit Logs table
+            let cachedZohoAuditGroups = [];
+            const auditFilterState = {
+                search: "",
+                certCode: "",
+                dateStr: "",
+                sortBy: "date-desc"
+            };
+
+            const renderZohoAuditRows = () => {
+                const tbody = viewport.querySelector("#zoho-admin-audit-tbody");
+                if (!tbody) return;
+
+                if (cachedZohoAuditGroups.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: #64748b;">No administrative modifications logged yet.</td></tr>`;
+                    return;
+                }
+
+                const filteredGroups = filterAndSortAuditGroups(cachedZohoAuditGroups, auditFilterState);
+                if (filteredGroups.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: #64748b;">No audit records match the selected filters.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = filteredGroups.map(g => {
+                    const changesHtml = g.changes.map(c => {
+                        const orig = (c.original_value !== null && c.original_value !== undefined && c.original_value !== '') ? c.original_value : 'None';
+                        const upd = (c.updated_value !== null && c.updated_value !== undefined && c.updated_value !== '') ? c.updated_value : 'None';
+                        const origDisplay = c.field_name === 'progress_percentage' ? `${orig}%` : orig;
+                        const updDisplay = c.field_name === 'progress_percentage' ? `${upd}%` : upd;
+
+                        return `
+                            <div style="margin-bottom: 5px; font-size: 0.8rem; line-height: 1.4;">
+                                <span style="font-family: monospace; font-size: 0.76rem; background: #f1f5f9; color: #334155; padding: 2px 6px; border-radius: 3px; font-weight: 600;">${c.field_name}</span>: 
+                                <span style="color: #94a3b8; text-decoration: line-through; margin-left: 4px;">${origDisplay}</span>
+                                <span style="color: #64748b; margin: 0 4px;">&rarr;</span>
+                                <strong style="color: #0077cc;">${updDisplay}</strong>
+                            </div>
+                        `;
+                    }).join("");
+
+                    return `
+                        <tr>
+                            <td style="font-size: 0.78rem; color: #64748b; white-space: nowrap; vertical-align: top;">
+                                ${new Date(g.timestamp).toLocaleString()}
+                            </td>
+                            <td style="vertical-align: top;">
+                                <strong>${g.administrator_name}</strong>
+                                <span style="font-size: 0.72rem; color: #64748b; display: block;">(${g.administrator_id})</span>
+                            </td>
+                            <td style="vertical-align: top;">
+                                <code>#${g.assignment_id}</code>
+                                ${g.employee_name ? `<div style="font-size: 0.75rem; font-weight: 600; color: #1e293b; margin-top: 2px;">${this.escapeHtml(g.employee_name)}</div>` : ''}
+                                ${g.course_code ? `<span style="display: inline-block; font-size: 0.68rem; font-weight: 600; background: #eff6ff; color: #1d4ed8; padding: 1px 5px; border-radius: 3px; margin-top: 2px;">${this.escapeHtml(g.course_code)}</span>` : ''}
+                            </td>
+                            <td style="vertical-align: top;">
+                                ${changesHtml}
+                            </td>
+                            <td style="max-width: 250px; font-size: 0.8rem; color: #334155; vertical-align: top;">
+                                ${g.reason || '-'}
+                            </td>
+                        </tr>
+                    `;
+                }).join("");
+            };
+
             const loadZohoAuditLogs = async () => {
                 const tbody = viewport.querySelector("#zoho-admin-audit-tbody");
                 try {
                     const logs = await ApiService.getAuditLogs();
-                    if (!logs || logs.length === 0) {
-                        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: #64748b;">No administrative modifications logged yet.</td></tr>`;
-                        return;
-                    }
-
-                    // Group audit logs by update event (same assignment, admin, reason, and close timestamp)
-                    const groups = [];
-                    for (const log of logs) {
-                        const timeMs = new Date(log.timestamp).getTime();
-                        let existing = groups.find(g =>
-                            g.assignment_id === log.assignment_id &&
-                            g.administrator_id === log.administrator_id &&
-                            g.reason === log.reason &&
-                            Math.abs(g.timeMs - timeMs) < 4000
-                        );
-                        if (!existing) {
-                            existing = {
-                                timeMs,
-                                timestamp: log.timestamp,
-                                administrator_name: log.administrator_name,
-                                administrator_id: log.administrator_id,
-                                assignment_id: log.assignment_id,
-                                reason: log.reason,
-                                changes: []
-                            };
-                            groups.push(existing);
-                        }
-                        existing.changes.push({
-                            field_name: log.field_name,
-                            original_value: log.original_value,
-                            updated_value: log.updated_value
-                        });
-                    }
-
-                    tbody.innerHTML = groups.map(g => {
-                        const changesHtml = g.changes.map(c => {
-                            const orig = (c.original_value !== null && c.original_value !== undefined && c.original_value !== '') ? c.original_value : 'None';
-                            const upd = (c.updated_value !== null && c.updated_value !== undefined && c.updated_value !== '') ? c.updated_value : 'None';
-                            const origDisplay = c.field_name === 'progress_percentage' ? `${orig}%` : orig;
-                            const updDisplay = c.field_name === 'progress_percentage' ? `${upd}%` : upd;
-
-                            return `
-                                <div style="margin-bottom: 5px; font-size: 0.8rem; line-height: 1.4;">
-                                    <span style="font-family: monospace; font-size: 0.76rem; background: #f1f5f9; color: #334155; padding: 2px 6px; border-radius: 3px; font-weight: 600;">${c.field_name}</span>: 
-                                    <span style="color: #94a3b8; text-decoration: line-through; margin-left: 4px;">${origDisplay}</span>
-                                    <span style="color: #64748b; margin: 0 4px;">&rarr;</span>
-                                    <strong style="color: #0077cc;">${updDisplay}</strong>
-                                </div>
-                            `;
-                        }).join("");
-
-                        return `
-                            <tr>
-                                <td style="font-size: 0.78rem; color: #64748b; white-space: nowrap; vertical-align: top;">
-                                    ${new Date(g.timestamp).toLocaleString()}
-                                </td>
-                                <td style="vertical-align: top;">
-                                    <strong>${g.administrator_name}</strong>
-                                    <span style="font-size: 0.72rem; color: #64748b; display: block;">(${g.administrator_id})</span>
-                                </td>
-                                <td style="vertical-align: top;">
-                                    <code>#${g.assignment_id}</code>
-                                </td>
-                                <td style="vertical-align: top;">
-                                    ${changesHtml}
-                                </td>
-                                <td style="max-width: 250px; font-size: 0.8rem; color: #334155; vertical-align: top;">
-                                    ${g.reason || '-'}
-                                </td>
-                            </tr>
-                        `;
-                    }).join("");
+                    cachedZohoAuditGroups = groupAndEnrichAuditLogs(logs || [], assignments);
+                    renderZohoAuditRows();
                 } catch (err) {
                     tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #ef4444; padding: 2rem;">Failed to fetch audit records.</td></tr>`;
                 }
             };
+
+            // Wire Zoho Audit History filters
+            const auditSearchInput = viewport.querySelector("#zoho-audit-search-input");
+            const auditCertFilter = viewport.querySelector("#zoho-audit-cert-filter");
+            const auditDateInput = viewport.querySelector("#zoho-audit-date-filter");
+            const auditDateClear = viewport.querySelector("#zoho-audit-date-clear");
+            const auditSortSelect = viewport.querySelector("#zoho-audit-sort-select");
+
+            if (auditSearchInput) {
+                auditSearchInput.addEventListener("input", (e) => {
+                    auditFilterState.search = e.target.value;
+                    renderZohoAuditRows();
+                });
+            }
+            if (auditCertFilter) {
+                auditCertFilter.addEventListener("change", (e) => {
+                    auditFilterState.certCode = e.target.value;
+                    renderZohoAuditRows();
+                });
+            }
+            if (auditDateInput) {
+                auditDateInput.addEventListener("change", (e) => {
+                    auditFilterState.dateStr = e.target.value;
+                    if (auditDateClear) auditDateClear.classList.toggle("hidden", !auditFilterState.dateStr);
+                    renderZohoAuditRows();
+                });
+            }
+            if (auditDateClear) {
+                auditDateClear.addEventListener("click", () => {
+                    auditFilterState.dateStr = "";
+                    if (auditDateInput) auditDateInput.value = "";
+                    auditDateClear.classList.add("hidden");
+                    renderZohoAuditRows();
+                });
+            }
+            if (auditSortSelect) {
+                auditSortSelect.addEventListener("change", (e) => {
+                    auditFilterState.sortBy = e.target.value;
+                    renderZohoAuditRows();
+                });
+            }
 
             // Tab switching: Course Enrollments vs Audit History Trail
             const tabBtnAsgn = viewport.querySelector("#zoho-tab-asgn-btn");
@@ -1543,10 +1725,11 @@ export class ZohoPreview {
             let currentEditingAssignment = null;
             let currentEditingRow = null;
 
-            // Wire up all "Verify / Edit" buttons
-            const verifyBtns = viewport.querySelectorAll(".btn-zoho-verify-edit");
-            verifyBtns.forEach(btn => {
-                btn.addEventListener("click", () => {
+            // Wire up all "Verify / Edit" buttons via event delegation so filtered re-renders keep working
+            if (gridTbody) {
+                gridTbody.addEventListener("click", (e) => {
+                    const btn = e.target.closest(".btn-zoho-verify-edit");
+                    if (!btn) return;
                     const asgnId = parseInt(btn.getAttribute("data-asgn-id"));
                     const empId = btn.getAttribute("data-emp-id");
                     const empData = employeeMap.get(empId);
@@ -1569,7 +1752,7 @@ export class ZohoPreview {
 
                     auditModal.classList.remove("hidden");
                 });
-            });
+            }
 
             // Form submission for administrative modification
             if (auditForm) {
@@ -2012,6 +2195,26 @@ export class ZohoPreview {
                             </table>
                         </div>
                     </div>
+
+                    <!-- Metric Drill-Down Popup Modal -->
+                    <div id="zoho-md-metric-modal" class="zoho-modal-backdrop hidden">
+                        <div class="zoho-modal-card" style="max-width: 580px;">
+                            <div class="zoho-modal-header">
+                                <div>
+                                    <div class="zoho-modal-title" id="zoho-md-metric-modal-title">Metric Details</div>
+                                    <div style="font-size: 0.75rem; color: #cbd5e1; margin-top: 2px;" id="zoho-md-metric-modal-subtitle">
+                                        Employees &amp; associated certifications
+                                    </div>
+                                </div>
+                                <button type="button" class="zoho-modal-close-btn" id="zoho-md-metric-modal-close">&times;</button>
+                            </div>
+                            <div class="zoho-modal-body" id="zoho-md-metric-modal-body" style="max-height: 60vh; overflow-y: auto;">
+                            </div>
+                            <div class="zoho-modal-footer">
+                                <button type="button" class="zoho-btn-cancel" id="zoho-md-metric-modal-done">Close</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             `;
 
@@ -2350,22 +2553,92 @@ export class ZohoPreview {
             syncFilterUi();
             renderRoster();
 
-            // Wire KPI card clicks
+            // Metric Popup Modal Helpers
+            const metricModal = viewport.querySelector("#zoho-md-metric-modal");
+            const metricModalTitle = viewport.querySelector("#zoho-md-metric-modal-title");
+            const metricModalSubtitle = viewport.querySelector("#zoho-md-metric-modal-subtitle");
+            const metricModalBody = viewport.querySelector("#zoho-md-metric-modal-body");
+            const closeMetricModal = () => {
+                if (metricModal) metricModal.classList.add("hidden");
+            };
+            const btnMetricClose = viewport.querySelector("#zoho-md-metric-modal-close");
+            const btnMetricDone = viewport.querySelector("#zoho-md-metric-modal-done");
+            if (btnMetricClose) btnMetricClose.addEventListener("click", closeMetricModal);
+            if (btnMetricDone) btnMetricDone.addEventListener("click", closeMetricModal);
+            if (metricModal) {
+                metricModal.addEventListener("click", (e) => {
+                    if (e.target === metricModal) closeMetricModal();
+                });
+            }
+
+            const openMetricPopup = (metricKey) => {
+                if (!metricModal || !metricModalBody) return;
+                const data = getMetricPopupData(metricKey, employeeRows);
+                metricModalTitle.textContent = `${data.title} (${data.items.length} ${data.items.length === 1 ? 'Employee' : 'Employees'})`;
+                metricModalSubtitle.textContent = data.subtitle;
+
+                if (data.items.length === 0) {
+                    metricModalBody.innerHTML = `<div style="text-align: center; padding: 2rem; color: #64748b; font-size: 0.85rem;">No employees match this metric right now.</div>`;
+                } else {
+                    metricModalBody.innerHTML = `
+                        <div style="display: flex; flex-direction: column; gap: 10px;">
+                            ${data.items.map(emp => `
+                                <div class="zoho-md-popup-emp-row" data-popup-emp="${esc(emp.empId)}" style="border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; background: #f8fafc; cursor: pointer; transition: border-color 150ms ease;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                                        <div>
+                                            <strong style="color: #0f172a; font-size: 0.86rem;">${esc(emp.name)}</strong>
+                                            <span style="font-size: 0.72rem; color: #64748b; margin-left: 6px;"><code>${esc(emp.empId)}</code> &bull; ${esc(emp.department)}</span>
+                                        </div>
+                                        <span style="font-size: 0.72rem; color: #0077cc; font-weight: 600;">View below &rarr;</span>
+                                    </div>
+                                    <div style="display: flex; flex-direction: column; gap: 5px;">
+                                        ${emp.certs.map(c => {
+                                            const pillCls = c.isDone ? "completed" : (c.isRisk ? "on-risk" : (c.courseStatus === "In Progress" ? "in-progress" : "not-started"));
+                                            const pillTxt = c.isDone ? "Certified / Done" : (c.isRisk ? "On Risk" : c.courseStatus);
+                                            return `
+                                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 4px; padding: 5px 8px; font-size: 0.76rem;">
+                                                    <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
+                                                        <span class="zoho-md-code-tag">${esc(c.code)}</span>
+                                                        <span style="font-weight: 600; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(c.certTitle)}</span>
+                                                    </div>
+                                                    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                                                        ${c.dateLabel ? `<span style="font-size: 0.7rem; color: #64748b;">${esc(c.dateLabel)}</span>` : ''}
+                                                        <strong style="color: #0f172a;">${c.progress}%</strong>
+                                                        <span class="zoho-session-meta-pill ${pillCls}">${esc(pillTxt)}</span>
+                                                    </div>
+                                                </div>
+                                            `;
+                                        }).join("")}
+                                    </div>
+                                </div>
+                            `).join("")}
+                        </div>
+                    `;
+
+                    metricModalBody.querySelectorAll("[data-popup-emp]").forEach(el => {
+                        el.addEventListener("click", () => {
+                            const targetEmpId = el.getAttribute("data-popup-emp");
+                            closeMetricModal();
+                            mdState.statusFilter = "all";
+                            mdState.deptFilter = "";
+                            mdState.searchQuery = "";
+                            mdState.expandedEmps.add(targetEmpId);
+                            syncFilterUi();
+                            renderRoster();
+                            const rowEl = viewport.querySelector(`#md-emp-row-${CSS.escape(targetEmpId)}`);
+                            if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                        });
+                    });
+                }
+
+                metricModal.classList.remove("hidden");
+            };
+
+            // Wire KPI card clicks -> open clean popup AND sync filter
             viewport.querySelectorAll("[data-kpi-filter]").forEach(card => {
                 card.addEventListener("click", () => {
                     const targetFilter = card.getAttribute("data-kpi-filter");
-                    mdState.statusFilter = (mdState.statusFilter === targetFilter && targetFilter !== "all") ? "all" : targetFilter;
-
-                    // Auto-expand matching employees when drilling down into Certifications Done or On Risk
-                    const matching = getFilteredEmployees();
-                    if (mdState.statusFilter === "certified" || mdState.statusFilter === "on-risk") {
-                        matching.forEach(e => mdState.expandedEmps.add(e.empId));
-                    }
-                    syncFilterUi();
-                    renderRoster();
-
-                    const rosterPanel = viewport.querySelector("#zoho-md-roster-panel");
-                    if (rosterPanel) rosterPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    openMetricPopup(targetFilter);
                 });
             });
 

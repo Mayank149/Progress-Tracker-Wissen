@@ -11,6 +11,7 @@ import { store } from "./state.js";
 import { ExternalAuth } from "./external/auth.js";
 import { ExternalEmployeeView } from "./external/employee-view.js";
 import { ExternalAdminView } from "./external/admin-view.js";
+import { ExternalMdView } from "./external/md-view.js";
 import { ZohoPreview } from "./zoho/zoho-view.js";
 
 class App {
@@ -149,6 +150,8 @@ class App {
                 <div class="nav-tabs">
                     ${user.role === 'hr_admin' ? `
                         <button id="nav-btn-admin" class="nav-tab-btn active">HR Administration</button>
+                    ` : user.role === 'md' ? `
+                        <button id="nav-btn-md" class="nav-tab-btn active">Executive Analytics</button>
                     ` : `
                         <button id="nav-btn-employee" class="nav-tab-btn active">My Progress</button>
                     `}
@@ -160,7 +163,10 @@ class App {
                     <div class="user-avatar">${user.name.charAt(0)}</div>
                     <div class="user-details">
                         <span class="user-name">${user.name}</span>
-                        <span class="user-role-tag">${user.role === 'hr_admin' ? 'HR Administrator' : 'Engineering Employee'}</span>
+                        ${user.role === 'md'
+                            ? `<span class="user-role-tag" style="display: inline-block; background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-size: 0.68rem;">MD &bull; Analytics Only</span>`
+                            : `<span class="user-role-tag">${user.role === 'hr_admin' ? 'HR Administrator' : 'Engineering Employee'}</span>`
+                        }
                     </div>
                 </div>
                 <button id="btn-logout" class="btn-logout">Sign Out</button>
@@ -175,6 +181,8 @@ class App {
         // Content
         if (user.role === "hr_admin") {
             ExternalAdminView.render(contentEl, user);
+        } else if (user.role === "md") {
+            ExternalMdView.render(contentEl, user);
         } else {
             ExternalEmployeeView.render(contentEl, user);
         }

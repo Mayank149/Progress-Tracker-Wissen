@@ -9,6 +9,12 @@
 
 import ApiService from "../api.js";
 import { store } from "../state.js";
+import {
+    escapeHtml,
+    filterAndSortHrEmployees,
+    groupAndEnrichAuditLogs,
+    filterAndSortAuditGroups
+} from "../analytics-helpers.js";
 
 export class ExternalAdminView {
     static async render(container, user) {
@@ -75,18 +81,33 @@ export class ExternalAdminView {
                     </div>
 
                     <!-- Search & Filter Controls (Section 5.5) -->
-                    <div class="filter-bar" id="admin-filter-bar">
-                        <select id="filter-admin-status" class="form-select" style="width: 140px; padding: 0.45rem;">
+                    <div class="filter-bar" id="admin-filter-bar" style="flex-wrap: wrap;">
+                        <select id="filter-admin-status" class="form-select" style="width: 135px; padding: 0.45rem;">
                             <option value="">All HR Status</option>
                             <option value="In Progress">In Progress</option>
                             <option value="On Risk">On Risk</option>
                             <option value="Certified">Certified</option>
                         </select>
-                        <select id="filter-course-status" class="form-select" style="width: 140px; padding: 0.45rem;">
+                        <select id="filter-course-status" class="form-select" style="width: 135px; padding: 0.45rem;">
                             <option value="">All Progress</option>
                             <option value="Not Started">Not Started</option>
                             <option value="In Progress">In Progress</option>
                             <option value="Completed">Completed</option>
+                        </select>
+                        <select id="filter-cert-code" class="form-select" style="width: 145px; padding: 0.45rem;">
+                            <option value="">All Certificates</option>
+                        </select>
+                        <div style="display: flex; align-items: center; gap: 4px;">
+                            <input type="date" id="filter-hr-date" class="form-input" title="Filter by Exam Date or Certified Date" style="width: 140px; padding: 0.4rem 0.5rem; font-size: 0.8rem;" />
+                            <button type="button" id="filter-hr-date-clear" class="btn btn-sm btn-outline hidden" style="padding: 0.35rem 0.5rem;">Clear</button>
+                        </div>
+                        <select id="filter-hr-sort" class="form-select" style="width: 165px; padding: 0.45rem;">
+                            <option value="name-asc">Sort: Name (A–Z)</option>
+                            <option value="name-desc">Sort: Name (Z–A)</option>
+                            <option value="exam-asc">Sort: Exam (Soonest)</option>
+                            <option value="exam-desc">Sort: Exam (Latest)</option>
+                            <option value="cert-desc">Sort: Certified (Newest)</option>
+                            <option value="progress-desc">Sort: Progress (High)</option>
                         </select>
                         <input 
                             type="text" 
@@ -94,6 +115,32 @@ export class ExternalAdminView {
                             class="search-input" 
                             placeholder="Search employee or course..." 
                         />
+                    </div>
+
+                    <!-- Audit History Filter Bar -->
+                    <div class="filter-bar hidden" id="audit-filter-bar" style="flex-wrap: wrap;">
+                        <input
+                            type="text"
+                            id="audit-search-input"
+                            class="search-input"
+                            placeholder="Search employee, admin, cert, reason..."
+                            style="width: 230px;"
+                        />
+                        <select id="audit-cert-filter" class="form-select" style="width: 150px; padding: 0.45rem;">
+                            <option value="">All Certificates</option>
+                        </select>
+                        <div style="display: flex; align-items: center; gap: 4px;">
+                            <input type="date" id="audit-date-filter" class="form-input" title="Filter by modification date" style="width: 140px; padding: 0.4rem 0.5rem; font-size: 0.8rem;" />
+                            <button type="button" id="audit-date-clear" class="btn btn-sm btn-outline hidden" style="padding: 0.35rem 0.5rem;">Clear</button>
+                        </div>
+                        <select id="audit-sort-select" class="form-select" style="width: 175px; padding: 0.45rem;">
+                            <option value="date-desc">Date (Newest First)</option>
+                            <option value="date-asc">Date (Oldest First)</option>
+                            <option value="emp-asc">Employee (A–Z)</option>
+                            <option value="emp-desc">Employee (Z–A)</option>
+                            <option value="cert-asc">Certificate (A–Z)</option>
+                            <option value="admin-asc">Admin (A–Z)</option>
+                        </select>
                     </div>
                 </div>
 
@@ -165,6 +212,9 @@ export class ExternalAdminView {
     static async loadAssignments(container) {
         const adminStatus = container.querySelector("#filter-admin-status").value;
         const courseStatus = container.querySelector("#filter-course-status").value;
+        const certCode = container.querySelector("#filter-cert-code")?.value || "";
+        const dateStr = container.querySelector("#filter-hr-date")?.value || "";
+        const sortBy = container.querySelector("#filter-hr-sort")?.value || "name-asc";
         const search = container.querySelector("#search-input").value.trim();
 
         try {
@@ -173,6 +223,22 @@ export class ExternalAdminView {
                 course_status: courseStatus || undefined,
                 search: search || undefined
             });
+
+            // Populate certificate filter dropdowns once if only default option exists
+            const certCodes = Array.from(new Set(
+                assignments.map(a => a.course ? a.course.course_code : "").filter(Boolean)
+            )).sort();
+            const populateCertSelect = (sel) => {
+                if (!sel || sel.options.length > 1) return;
+                certCodes.forEach(code => {
+                    const opt = document.createElement("option");
+                    opt.value = code;
+                    opt.textContent = code;
+                    sel.appendChild(opt);
+                });
+            };
+            populateCertSelect(container.querySelector("#filter-cert-code"));
+            populateCertSelect(container.querySelector("#audit-cert-filter"));
 
             const tbody = container.querySelector("#admin-assignments-tbody");
             if (assignments.length === 0) {
@@ -193,12 +259,22 @@ export class ExternalAdminView {
                 employeeMap.get(empId).assignments.push(a);
             }
 
-            const uniqueEmployees = Array.from(employeeMap.values());
+            const uniqueEmployees = filterAndSortHrEmployees(
+                Array.from(employeeMap.values()),
+                { search, certCode, dateStr, sortBy }
+            );
+
+            if (uniqueEmployees.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 2rem; color: var(--neutral-500);">No matching course records found.</td></tr>`;
+                return;
+            }
 
             tbody.innerHTML = uniqueEmployees.map(empData => {
                 const emp = empData.employee;
                 const empId = emp ? emp.employee_id : "";
-                const firstAsgn = empData.assignments[0];
+                const targetAsgn = (certCode
+                    ? empData.assignments.find(a => a.course && a.course.course_code === certCode)
+                    : null) || empData.assignments[0];
 
                 return `
                     <tr id="ext-row-emp-${empId}" data-emp-id="${empId}">
@@ -209,7 +285,7 @@ export class ExternalAdminView {
                         <td>
                             <select class="ext-table-course-select form-select" data-emp-id="${empId}" style="width: 100%; max-width: 260px; padding: 4px 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer;">
                                 ${empData.assignments.map(a => `
-                                    <option value="${a.id}" ${a.id === firstAsgn.id ? 'selected' : ''}>
+                                    <option value="${a.id}" ${a.id === targetAsgn.id ? 'selected' : ''}>
                                         ${a.course ? a.course.course_code : 'Course'} - ${a.course ? a.course.course_name : a.certification_name} (${a.progress_percentage}%)
                                     </option>
                                 `).join("")}
@@ -237,7 +313,7 @@ export class ExternalAdminView {
                             <!-- Filled dynamically -->
                         </td>
                         <td style="text-align: center;">
-                            <button class="btn btn-outline btn-sm btn-edit-asgn" data-id="${firstAsgn.id}" data-emp-id="${empId}">
+                            <button class="btn btn-outline btn-sm btn-edit-asgn" data-id="${targetAsgn.id}" data-emp-id="${empId}">
                                 ✏️ Verify / Edit
                             </button>
                         </td>
@@ -322,12 +398,15 @@ export class ExternalAdminView {
                 if (cellW2) cellW2.textContent = w2;
             };
 
-            // Initialize each unique employee row with their first course
+            // Initialize each unique employee row with the selected/target course
             uniqueEmployees.forEach(empData => {
                 const empId = empData.employee ? empData.employee.employee_id : "";
                 const row = container.querySelector(`#ext-row-emp-${empId}`);
-                if (row && empData.assignments.length > 0) {
-                    updateRowForAssignment(row, empData.assignments[0]);
+                const targetAsgn = (certCode
+                    ? empData.assignments.find(a => a.course && a.course.course_code === certCode)
+                    : null) || empData.assignments[0];
+                if (row && targetAsgn) {
+                    updateRowForAssignment(row, targetAsgn);
                 }
             });
 
@@ -363,82 +442,98 @@ export class ExternalAdminView {
         }
     }
 
+    static cachedAuditGroups = [];
+
+    static renderAuditRows(container) {
+        const tbody = container.querySelector("#admin-audit-tbody");
+        if (!tbody) return;
+
+        if (!this.cachedAuditGroups || this.cachedAuditGroups.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--neutral-500);">No administrative changes recorded yet.</td></tr>`;
+            return;
+        }
+
+        const search = container.querySelector("#audit-search-input")?.value || "";
+        const certCode = container.querySelector("#audit-cert-filter")?.value || "";
+        const dateStr = container.querySelector("#audit-date-filter")?.value || "";
+        const sortBy = container.querySelector("#audit-sort-select")?.value || "date-desc";
+
+        const filteredGroups = filterAndSortAuditGroups(this.cachedAuditGroups, {
+            search,
+            certCode,
+            dateStr,
+            sortBy
+        });
+
+        if (filteredGroups.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--neutral-500);">No audit records match the selected filters.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = filteredGroups.map(g => {
+            const changesHtml = g.changes.map(c => {
+                const orig = (c.original_value !== null && c.original_value !== undefined && c.original_value !== '') ? c.original_value : 'None';
+                const upd = (c.updated_value !== null && c.updated_value !== undefined && c.updated_value !== '') ? c.updated_value : 'None';
+                const origDisplay = c.field_name === 'progress_percentage' ? `${orig}%` : orig;
+                const updDisplay = c.field_name === 'progress_percentage' ? `${upd}%` : upd;
+
+                return `
+                    <div style="margin-bottom: 5px; font-size: 0.82rem; line-height: 1.4;">
+                        <span style="font-family: monospace; font-size: 0.76rem; background: var(--neutral-100); color: var(--neutral-800); padding: 2px 6px; border-radius: 4px; font-weight: 600;">${c.field_name}</span>: 
+                        <span style="color: var(--neutral-400); text-decoration: line-through; margin-left: 4px;">${origDisplay}</span>
+                        <span style="color: var(--neutral-500); margin: 0 4px;">&rarr;</span>
+                        <strong style="color: var(--primary);">${updDisplay}</strong>
+                    </div>
+                `;
+            }).join("");
+
+            return `
+                <tr>
+                    <td style="font-size: 0.8rem; color: var(--neutral-600); white-space: nowrap; vertical-align: top;">
+                        ${new Date(g.timestamp).toLocaleString()}
+                    </td>
+                    <td style="vertical-align: top;">
+                        <strong>${escapeHtml(g.administrator_name)}</strong>
+                        <span style="font-size: 0.72rem; color: var(--neutral-500); display: block;">(${escapeHtml(g.administrator_id)})</span>
+                    </td>
+                    <td style="vertical-align: top;">
+                        <code>#${g.assignment_id}</code>
+                        ${g.employee_name ? `<div style="font-size: 0.76rem; font-weight: 600; color: var(--neutral-800); margin-top: 2px;">${escapeHtml(g.employee_name)}</div>` : ''}
+                        ${g.course_code ? `<span style="display: inline-block; font-size: 0.68rem; font-weight: 600; background: var(--primary-light); color: var(--primary); padding: 1px 6px; border-radius: 4px; margin-top: 2px;">${escapeHtml(g.course_code)}</span>` : ''}
+                    </td>
+                    <td style="vertical-align: top;">
+                        ${changesHtml}
+                    </td>
+                    <td style="max-width: 250px; font-size: 0.82rem; color: var(--neutral-700); vertical-align: top;">
+                        ${escapeHtml(g.reason || '-')}
+                    </td>
+                </tr>
+            `;
+        }).join("");
+    }
+
     static async loadAuditLogs(container) {
         try {
-            const logs = await ApiService.getAuditLogs();
-            const tbody = container.querySelector("#admin-audit-tbody");
-            if (!logs || logs.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: var(--neutral-500);">No administrative changes recorded yet.</td></tr>`;
-                return;
-            }
+            const [logs, assignments] = await Promise.all([
+                ApiService.getAuditLogs(),
+                ApiService.getAdminAssignments().catch(() => [])
+            ]);
 
-            // Group audit logs by update event (same assignment, admin, reason, and close timestamp)
-            const groups = [];
-            for (const log of logs) {
-                const timeMs = new Date(log.timestamp).getTime();
-                let existing = groups.find(g =>
-                    g.assignment_id === log.assignment_id &&
-                    g.administrator_id === log.administrator_id &&
-                    g.reason === log.reason &&
-                    Math.abs(g.timeMs - timeMs) < 4000
-                );
-                if (!existing) {
-                    existing = {
-                        timeMs,
-                        timestamp: log.timestamp,
-                        administrator_name: log.administrator_name,
-                        administrator_id: log.administrator_id,
-                        assignment_id: log.assignment_id,
-                        reason: log.reason,
-                        changes: []
-                    };
-                    groups.push(existing);
-                }
-                existing.changes.push({
-                    field_name: log.field_name,
-                    original_value: log.original_value,
-                    updated_value: log.updated_value
+            const auditCertSel = container.querySelector("#audit-cert-filter");
+            if (auditCertSel && auditCertSel.options.length <= 1) {
+                const certCodes = Array.from(new Set(
+                    assignments.map(a => a.course ? a.course.course_code : "").filter(Boolean)
+                )).sort();
+                certCodes.forEach(code => {
+                    const opt = document.createElement("option");
+                    opt.value = code;
+                    opt.textContent = code;
+                    auditCertSel.appendChild(opt);
                 });
             }
 
-            tbody.innerHTML = groups.map(g => {
-                const changesHtml = g.changes.map(c => {
-                    const orig = (c.original_value !== null && c.original_value !== undefined && c.original_value !== '') ? c.original_value : 'None';
-                    const upd = (c.updated_value !== null && c.updated_value !== undefined && c.updated_value !== '') ? c.updated_value : 'None';
-                    const origDisplay = c.field_name === 'progress_percentage' ? `${orig}%` : orig;
-                    const updDisplay = c.field_name === 'progress_percentage' ? `${upd}%` : upd;
-
-                    return `
-                        <div style="margin-bottom: 5px; font-size: 0.82rem; line-height: 1.4;">
-                            <span style="font-family: monospace; font-size: 0.76rem; background: var(--neutral-100); color: var(--neutral-800); padding: 2px 6px; border-radius: 4px; font-weight: 600;">${c.field_name}</span>: 
-                            <span style="color: var(--neutral-400); text-decoration: line-through; margin-left: 4px;">${origDisplay}</span>
-                            <span style="color: var(--neutral-500); margin: 0 4px;">&rarr;</span>
-                            <strong style="color: var(--primary);">${updDisplay}</strong>
-                        </div>
-                    `;
-                }).join("");
-
-                return `
-                    <tr>
-                        <td style="font-size: 0.8rem; color: var(--neutral-600); white-space: nowrap; vertical-align: top;">
-                            ${new Date(g.timestamp).toLocaleString()}
-                        </td>
-                        <td style="vertical-align: top;">
-                            <strong>${g.administrator_name}</strong>
-                            <span style="font-size: 0.72rem; color: var(--neutral-500); display: block;">(${g.administrator_id})</span>
-                        </td>
-                        <td style="vertical-align: top;">
-                            <code>#${g.assignment_id}</code>
-                        </td>
-                        <td style="vertical-align: top;">
-                            ${changesHtml}
-                        </td>
-                        <td style="max-width: 250px; font-size: 0.82rem; color: var(--neutral-700); vertical-align: top;">
-                            ${g.reason || '-'}
-                        </td>
-                    </tr>
-                `;
-            }).join("");
+            this.cachedAuditGroups = groupAndEnrichAuditLogs(logs || [], assignments);
+            this.renderAuditRows(container);
         } catch (err) {
             store.showToast("Failed to load audit logs", "error");
         }
@@ -451,13 +546,15 @@ export class ExternalAdminView {
         const secAsgn = container.querySelector("#section-enrollments");
         const secAudit = container.querySelector("#section-audit");
         const filterBar = container.querySelector("#admin-filter-bar");
+        const auditFilterBar = container.querySelector("#audit-filter-bar");
 
         tabBtnAsgn.addEventListener("click", () => {
             tabBtnAsgn.className = "btn btn-sm btn-primary";
             tabBtnAudit.className = "btn btn-sm btn-outline";
             secAsgn.classList.remove("hidden");
             secAudit.classList.add("hidden");
-            filterBar.style.display = "flex";
+            filterBar.classList.remove("hidden");
+            auditFilterBar.classList.add("hidden");
             this.loadAssignments(container);
         });
 
@@ -466,18 +563,54 @@ export class ExternalAdminView {
             tabBtnAsgn.className = "btn btn-sm btn-outline";
             secAsgn.classList.add("hidden");
             secAudit.classList.remove("hidden");
-            filterBar.style.display = "none";
+            filterBar.classList.add("hidden");
+            auditFilterBar.classList.remove("hidden");
             this.loadAuditLogs(container);
         });
 
-        // Search & Filter change events
+        // HR Search & Filter change events
         const filterAdmin = container.querySelector("#filter-admin-status");
         const filterCourse = container.querySelector("#filter-course-status");
+        const filterCert = container.querySelector("#filter-cert-code");
+        const filterDate = container.querySelector("#filter-hr-date");
+        const filterDateClear = container.querySelector("#filter-hr-date-clear");
+        const filterSort = container.querySelector("#filter-hr-sort");
         const searchInput = container.querySelector("#search-input");
 
         filterAdmin.addEventListener("change", () => this.loadAssignments(container));
         filterCourse.addEventListener("change", () => this.loadAssignments(container));
+        filterCert.addEventListener("change", () => this.loadAssignments(container));
+        filterSort.addEventListener("change", () => this.loadAssignments(container));
         searchInput.addEventListener("input", () => this.loadAssignments(container));
+        filterDate.addEventListener("change", () => {
+            filterDateClear.classList.toggle("hidden", !filterDate.value);
+            this.loadAssignments(container);
+        });
+        filterDateClear.addEventListener("click", () => {
+            filterDate.value = "";
+            filterDateClear.classList.add("hidden");
+            this.loadAssignments(container);
+        });
+
+        // Audit Search & Filter change events
+        const auditSearch = container.querySelector("#audit-search-input");
+        const auditCert = container.querySelector("#audit-cert-filter");
+        const auditDate = container.querySelector("#audit-date-filter");
+        const auditDateClear = container.querySelector("#audit-date-clear");
+        const auditSort = container.querySelector("#audit-sort-select");
+
+        auditSearch.addEventListener("input", () => this.renderAuditRows(container));
+        auditCert.addEventListener("change", () => this.renderAuditRows(container));
+        auditSort.addEventListener("change", () => this.renderAuditRows(container));
+        auditDate.addEventListener("change", () => {
+            auditDateClear.classList.toggle("hidden", !auditDate.value);
+            this.renderAuditRows(container);
+        });
+        auditDateClear.addEventListener("click", () => {
+            auditDate.value = "";
+            auditDateClear.classList.add("hidden");
+            this.renderAuditRows(container);
+        });
 
         // Excel Export Button (Section 5.6)
         container.querySelector("#btn-export-excel").addEventListener("click", () => {
